@@ -121,7 +121,9 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   gets a number, inside a copied folder everything keeps its name. The copy starts fresh:
   comments, links and earlier versions stay with the original, and synapses are resolved in the
   new soma. Files that soma would not take as an upload (other file types, broken drawings)
-  stay behind and are named. A copy holds at most 5000 entries and 512 MB.
+  stay behind and are named. A copy holds at most 5000 entries and 512 MB. A single note can
+  bring the pictures and files it shows or links to: those in its folder keep their place
+  relative to it, so its links keep working, the others go next to it.
 - **Editing together.** Everyone who has a note open (other people the soma is shared with,
   or your own second tab) edits the same text at once: changes appear right away, the others'
   cursors and selections show with their names, and the bar at the bottom of the note shows who
