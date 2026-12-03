@@ -528,12 +528,12 @@ class App {
   /** The somas a copy can go to: those where the account may create entries. */
   copyTargets = $derived(this.somas.filter((s) => capabilities(s.role).create))
 
-  /** Copies a file or folder into a folder of a soma (this one or another). */
-  async copyTo(path: string, somaId: string, folder: string): Promise<boolean> {
+  /** Copies a file or folder into a folder of a soma (this one or another); withFiles brings a note's pictures and files along. */
+  async copyTo(path: string, somaId: string, folder: string, withFiles = false): Promise<boolean> {
     const target = this.copyTargets.find((s) => s.id === somaId)
     if (!target) return false
     try {
-      const r = await api.copyTo(path, somaId, folder)
+      const r = await api.copyTo(path, somaId, folder, withFiles)
       this.toast(strings.copy.done(displayName(path), target.name), 'info')
       const first = r.skipped[0]
       if (first) this.toast(strings.tree.skippedFiles(r.skipped.length, `${basename(first.file)} (${first.reason})`))

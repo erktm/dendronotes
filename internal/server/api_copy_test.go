@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -20,6 +21,8 @@ func TestCopyToAnotherSoma(t *testing.T) {
 		"Garden/photo.png":          pngBytes,
 		"Garden/tool.exe":           "MZ program",
 		"Garden/.hidden.md":         "never",
+		"Journal/Day.md":            "![[photo.png]] and ![a plan](pics/plan.png), [[Garden/Plan]] stays a synapse",
+		"Journal/pics/plan.png":     pngBytes,
 	})
 	admin := newClient(t, s)
 	admin.login()
@@ -87,6 +90,24 @@ func TestCopyToAnotherSoma(t *testing.T) {
 		if strings.HasPrefix(p, "Garden/Garden/Garden") {
 			t.Errorf("copied its own copy: %s", p)
 		}
+	}
+
+	// A note with the pictures it shows: next to it by name, or where its
+	// relative link expects them; notes it links to stay behind.
+	rec = admin.do("POST", base+"/copy", fmt.Sprintf(`{"from":"Journal/Day.md","soma":%q,"to":"","withFiles":true}`, other))
+	expect(t, rec, 201, "")
+	if r := decode[copyResult](t, rec); r.Path != "Day.md" || r.Files != 3 || len(r.Skipped) != 0 {
+		t.Errorf("note with files: %+v", r)
+	}
+	for _, p := range []string{"Day.md", "photo.png", "pics/plan.png"} {
+		if !slices.Contains(tree(other), p) {
+			t.Errorf("%s was not copied: %v", p, tree(other))
+		}
+	}
+	// Again: the pictures are there already and stay as they are.
+	rec = admin.do("POST", base+"/copy", fmt.Sprintf(`{"from":"Journal/Day.md","soma":%q,"to":"","withFiles":true}`, other))
+	if r := decode[copyResult](t, rec); r.Path != "Day (1).md" || r.Files != 1 || len(r.Skipped) != 2 {
+		t.Errorf("second note with files: %+v", r)
 	}
 
 	// Wrong places and things.

@@ -6,7 +6,7 @@
   import * as api from '../lib/api/soma'
   import { app } from '../lib/state/app.svelte'
   import { errorMessage } from '../lib/errors'
-  import { basename, displayName } from '../lib/paths'
+  import { basename, displayName, isNote } from '../lib/paths'
   import { strings } from '../lib/strings'
 
   let { path, onclose }: { path: string; onclose: () => void } = $props()
@@ -17,6 +17,8 @@
   let somaId = $state(app.copyTargets.find((s) => s.id === app.somaId)?.id ?? app.copyTargets[0]?.id ?? '')
   let target = $state('')
   let busy = $state(false)
+  /** A note brings its pictures and files along (a folder brings everything inside it). */
+  let withFiles = $state(true)
   /** The folders of the chosen soma; null while they load. */
   let folders = $state<string[] | null>(null)
 
@@ -55,7 +57,7 @@
   async function copy() {
     if (!somaId || busy) return
     busy = true
-    const ok = await app.copyTo(path, somaId, target)
+    const ok = await app.copyTo(path, somaId, target, isNote(path) && withFiles)
     busy = false
     if (ok) dialog?.close()
   }
@@ -94,6 +96,12 @@
       {/each}
     {/if}
   </div>
+  {#if isNote(path)}
+    <label class="with-files">
+      <input type="checkbox" bind:checked={withFiles} />
+      <span>{t.withFiles}</span>
+    </label>
+  {/if}
   <p class="hint">{t.hint}</p>
   <div class="actions">
     <button type="button" class="secondary" onclick={() => dialog?.close()}>{strings.dialogs.cancel}</button>
@@ -179,6 +187,19 @@
     background: var(--accent-soft);
     color: var(--text);
     font-weight: 550;
+  }
+  .with-files {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .with-files input {
+    margin-top: 3px;
+    accent-color: var(--accent);
   }
   .hint {
     margin-top: var(--space-3);

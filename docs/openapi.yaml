@@ -1192,6 +1192,13 @@ paths:
                 from: { type: string, description: The entry to copy. }
                 soma: { type: string, description: The id of the target soma. }
                 to: { type: string, description: The folder in the target soma; empty for the top level. }
+                withFiles:
+                  type: boolean
+                  description: >
+                    For a note: also copy the pictures and files it refers to.
+                    Those in the note's folder keep their place relative to it,
+                    others go next to it by name; a name taken there is left alone
+                    and listed in `skipped`.
       responses:
         "201":
           description: Copied; `path` is where the copy landed in the target soma.
