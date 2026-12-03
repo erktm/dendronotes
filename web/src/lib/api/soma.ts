@@ -153,6 +153,28 @@ export const copyTo = (from: string, soma: string, to: string) =>
 /** The entries of any soma the account can open (to pick where a copy goes). */
 export const treeOf = (soma: string) => request<{ entries: Entry[] }>('GET', `/api/somas/${encodeURIComponent(soma)}/tree`)
 
+/** A task item of a note (task overview). */
+export interface Task {
+  path: string
+  /** 0-based. */
+  line: number
+  done: boolean
+  /** What follows the box, as written. */
+  text: string
+  /** The whole line, sent back when ticking. */
+  raw: string
+  /** YYYY-MM-DD. */
+  due?: string
+  tags: string[]
+}
+
+/** The tasks of all notes: open ones with a date first, the earliest first. */
+export const tasks = (signal?: AbortSignal) => request<{ tasks: Task[]; complete: boolean }>('GET', `${somaBase()}/tasks`, { signal })
+
+/** Ticks or unticks a task, if its line still reads raw (else 409 task_changed). */
+export const toggleTask = (path: string, line: number, raw: string) =>
+  request<{ done: boolean; raw: string }>('POST', `${somaBase()}/tasks/toggle`, { body: { path, line, raw } })
+
 /** Uploads a file; with unique, a taken name gets a " (n)" suffix. Answers the stored entry. */
 export const uploadFile = (path: string, file: Blob, unique = true) =>
   request<Entry>('POST', `${somaBase()}/files/${encodePath(path)}${unique ? '?unique=1' : ''}`, { raw: file })

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -41,12 +42,69 @@ type Doc struct {
 	// ![](photo.png), [report](report.pdf) – same fields as synapses.
 	Files []Synapse
 	Tags  []string // without "#", in order of first appearance, deduplicated case-insensitively
+	Tasks []Task
 }
 
-// Parse extracts synapses, attachment references and tags from a note.
+// Task is a checkbox item of a list: "- [ ] Buy seeds 📅 2026-12-05 #garden".
+type Task struct {
+	Line int    // 0-based
+	Done bool   // [x] or [X]
+	Text string // what follows the box, as written
+	Raw  string // the whole line, to check that it is unchanged before ticking
+	// Due is the date in Obsidian's ways of writing it ("📅 2026-12-05",
+	// "[due:: 2026-12-05]"), as YYYY-MM-DD; empty without one.
+	Due  string
+	Tags []string // the #tags written in the task
+}
+
+// Parse extracts synapses, attachment references, tags and tasks from a note.
 func Parse(src string) Doc {
 	masked := MaskCode(src)
-	return Doc{Synapses: parseRefs(src, masked, false), Files: parseRefs(src, masked, true), Tags: parseTags(src, masked)}
+	return Doc{
+		Synapses: parseRefs(src, masked, false),
+		Files:    parseRefs(src, masked, true),
+		Tags:     parseTags(src, masked),
+		Tasks:    parseTasks(src, masked),
+	}
+}
+
+var (
+	// taskLine is a list item starting with a box: "- [ ] ", "* [x] ", "1. [ ] ".
+	taskLine = regexp.MustCompile(`^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?:[ \t]+|$)`)
+	taskDue  = regexp.MustCompile(`(?:📅\x{FE0F}?[ \t]*|\[due::[ \t]*)(\d{4}-\d{2}-\d{2})`)
+)
+
+// parseTasks finds the task items outside code and front matter.
+func parseTasks(src, masked string) []Task {
+	_, bodyStart := FrontMatter(src)
+	var out []Task
+	start := 0
+	for i, line := range strings.Split(masked, "\n") {
+		end := start + len(line)
+		if start >= bodyStart {
+			if m := taskLine.FindStringSubmatchIndex(line); m != nil {
+				raw := strings.TrimSuffix(src[start:end], "\r")
+				box := m[3] + 1 // just after "]"; code right after the box is text too
+				t := Task{Line: i, Done: line[m[2]] != ' ', Text: strings.TrimSpace(raw[box:]), Raw: raw}
+				if d := taskDue.FindStringSubmatch(t.Text); d != nil {
+					if _, err := time.Parse("2006-01-02", d[1]); err == nil {
+						t.Due = d[1]
+					}
+				}
+				seen := map[string]bool{}
+				for _, tm := range inlineTag.FindAllStringSubmatch(strings.TrimSuffix(line[box:], "\r"), -1) {
+					tag := strings.Trim(tm[1], "/")
+					if k := Fold(tag); tag != "" && hasNonDigit(tag) && !seen[k] {
+						seen[k] = true
+						t.Tags = append(t.Tags, tag)
+					}
+				}
+				out = append(out, t)
+			}
+		}
+		start = end + 1
+	}
+	return out
 }
 
 // attachmentExtensions are file types that are attachments, never notes.

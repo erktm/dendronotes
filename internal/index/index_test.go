@@ -2,6 +2,7 @@ package index
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -385,5 +386,27 @@ func TestGraph(t *testing.T) {
 	}
 	if !slices.Equal(g.Edges, want) {
 		t.Errorf("edges:\n got %v\nwant %v", g.Edges, want)
+	}
+}
+
+func TestTasks(t *testing.T) {
+	f := newFixture(t, map[string]string{
+		"Garden.md": "- [ ] Water 📅 2026-12-07 #garden\n- [x] Dig\n",
+		"Shop.md":   "# Shop\n- [ ] Seeds 📅 2026-12-05\n- [ ] Gloves\n```\n- [ ] not a task\n```\n",
+	})
+	if _, err := f.ix.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tasks, complete, err := f.ix.Tasks(context.Background())
+	if err != nil || !complete {
+		t.Fatal(err, complete)
+	}
+	var got []string
+	for _, x := range tasks {
+		got = append(got, fmt.Sprintf("%s:%d:%v:%s:%s", x.Path, x.Line, x.Done, x.Due, strings.Join(x.Tags, ",")))
+	}
+	want := "Shop.md:1:false:2026-12-05:,Garden.md:0:false:2026-12-07:garden,Shop.md:2:false::,Garden.md:1:true::"
+	if strings.Join(got, ",") != want {
+		t.Errorf("tasks:\n got %s\nwant %s", strings.Join(got, ","), want)
 	}
 }

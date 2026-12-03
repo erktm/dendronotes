@@ -40,6 +40,7 @@ which a test keeps in sync with the server.
 | `GET /api/somas/{soma}/search?q=`       | Full-text search (words, "phrases", #tags)           |
 | `GET /api/somas/{soma}/backlinks/{path}` | Notes with synapses to a note                       |
 | `GET /api/somas/{soma}/tags`            | All tags with their number of notes                  |
+| `GET /api/somas/{soma}/tasks`          | All task items with due date and tags; `POST …/tasks/toggle` ticks one (`{"path", "line", "raw"}`) |
 | `GET /api/somas/{soma}/graph`           | All notes and the synapses between them              |
 | `GET /api/somas/{soma}/events`          | Live updates (Server-Sent Events)                    |
 | `POST /api/somas/{soma}/collab/join`, `/leave`, `/push`, `/presence`; `GET …/collab/pull` | Editing together: open a note with the stream's id, send changes (CodeMirror change sets), cursors, catch up |

@@ -163,7 +163,7 @@
    * admin area, files and search lead back to the notes with that panel open;
    * otherwise they show or hide the panel.
    */
-  function showPanel(panel: 'files' | 'search') {
+  function showPanel(panel: 'files' | 'search' | 'tasks') {
     if (mainView) {
       keepSidebar = true // on phones the route change would close it again
       if (router.view === 'admin') toggleAdmin()
@@ -175,7 +175,7 @@
     }
     sidebarOpen = true
     if (panel === 'search') app.openSearch()
-    else app.sidebarView = 'files'
+    else app.sidebarView = panel
   }
 
   const crumbs = $derived(app.note ? app.note.path.split('/') : [])
@@ -308,6 +308,7 @@
     view={sidebarOpen && !mainView ? app.sidebarView : null}
     onfiles={() => showPanel('files')}
     onsearch={() => showPanel('search')}
+    ontasks={() => showPanel('tasks')}
     onopensettings={() => (app.settingsOpen = true)}
     graph={router.graph}
     ongraph={toggleGraph}
