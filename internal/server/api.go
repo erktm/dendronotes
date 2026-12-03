@@ -93,6 +93,8 @@ func (s *Server) routes() []route {
 		{"POST", "/api/somas/{soma}/copy", s.handleCopy, somaViewer}, // the target soma needs contributor
 		{"DELETE", "/api/somas/{soma}/entries/{path...}", s.handleTrash, somaEditor},
 		{"PUT", "/api/somas/{soma}/order", s.handleSetOrder, somaEditor},
+		{"GET", "/api/somas/{soma}/settings", s.handleSomaSettings, somaViewer},
+		{"PUT", "/api/somas/{soma}/settings", s.handleSetSomaSettings, somaEditor},
 		{"POST", "/api/somas/{soma}/links", s.handleInternalLink, somaViewer},
 		{"GET", "/api/somas/{soma}/links/{id}", s.handleOpenLink, somaViewer},
 		{"GET", "/api/somas/{soma}/shares", s.handlePublicLinks, somaEditor},

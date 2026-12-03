@@ -361,6 +361,18 @@ var migrations = []string{
 	// Whether an icon is drawn in one dark color only (drawing.Monochrome);
 	// NULL until worked out (FillIconMono), so icons stored before learn it too.
 	`ALTER TABLE soma_icons ADD COLUMN mono INTEGER;`,
+	// A soma's settings for templates and daily notes, the same for everyone
+	// with access (editors change them). Kept here so the soma stays plain
+	// Markdown; like the orders they outlive the soma row, a purge removes them.
+	`CREATE TABLE soma_settings (
+		soma_id          TEXT PRIMARY KEY,
+		templates_folder TEXT NOT NULL,
+		daily_folder     TEXT NOT NULL,
+		daily_format     TEXT NOT NULL,
+		daily_template   TEXT NOT NULL DEFAULT '',
+		updated_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+		updated_at       INTEGER NOT NULL
+	);`,
 }
 
 // rebuilds are the migrations (by index) that recreate a table others refer

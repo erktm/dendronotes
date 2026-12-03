@@ -17,6 +17,7 @@ which a test keeps in sync with the server.
 | `PATCH /api/somas/{soma}`, `DELETE /api/somas/{soma}` | Rename, hand over or delete a soma (owner) |
 | `GET /api/somas/{soma}/tree`            | All visible files and folders, and the orders made by hand (`orders`) |
 | `PUT /api/somas/{soma}/order`           | The order of a folder made by hand, for everyone: `{"folder": …, "names": […]}` (editor) |
+| `GET`/`PUT /api/somas/{soma}/settings`  | The soma's settings for templates and daily notes: folders, name format, template (changing them: editor) |
 | `POST /api/somas/{soma}/links`, `GET …/links/{id}` | The internal link of a file (everyone with access); where it points now |
 | `GET`/`POST /api/somas/{soma}/shares`, `DELETE …/shares/{id}` | Public read-only links to notes and drawings (editor, no API tokens); the token is in the answer once |
 | `GET /api/public/{token}`, `GET /api/public/{token}/files/{path}` | What a public link shows, without sign-in (limited per client address) |
