@@ -73,6 +73,7 @@ func (s *Server) routes() []route {
 		{"GET", "/api/somas/{soma}/notes/{path...}", s.handleReadNote, somaViewer},
 		{"PUT", "/api/somas/{soma}/notes/{path...}", s.handleWriteNote, somaWriter},
 		{"POST", "/api/somas/{soma}/notes/{path...}", s.handleCreateNote, somaContributor},
+		{"POST", "/api/somas/{soma}/append/{path...}", s.handleAppend, somaWriter}, // a missing note needs contributor
 		{"POST", "/api/somas/{soma}/folders/{path...}", s.handleMkdir, somaContributor},
 		{"GET", "/api/somas/{soma}/files/{path...}", s.handleReadFile, somaViewer},
 		{"POST", "/api/somas/{soma}/files/{path...}", s.handleUpload, somaContributor},

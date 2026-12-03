@@ -385,6 +385,44 @@ func (m *Manager) Push(streamID string, userID int64, path, docID string, versio
 	return d.version, nil
 }
 
+// Edit changes the open document at path as an update of the server made
+// for author (quick capture appends this way) and saves it at once, so that
+// everyone in the note gets the change like any other and nobody's typing is
+// merged with it. edit gets the text with "\n" line breaks and no byte order
+// mark. It reports false when nobody has the note open: the caller then
+// writes the file itself, guarded by its ETag.
+func (m *Manager) Edit(path string, author int64, edit func(text string) string) (bool, error) {
+	m.mu.Lock()
+	d := m.docs[path]
+	m.mu.Unlock()
+	if d == nil {
+		return false, nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || !d.loaded {
+		return false, nil
+	}
+	if d.readOnly {
+		return false, soma.ErrReadOnly
+	}
+	current := toString(d.text)
+	next := edit(current)
+	if int64(len(next)) > m.opts.MaxBytes {
+		return false, soma.ErrTooLarge
+	}
+	if next != current {
+		d.serverUpdate(fromString(next))
+		if d.authors == nil {
+			d.authors = map[int64]bool{}
+		}
+		d.authors[author] = true
+	}
+	d.save()
+	// Removed elsewhere while it was open: the change went nowhere.
+	return !d.closed, nil
+}
+
 // Pull returns the updates after version (to catch up).
 func (m *Manager) Pull(path, docID string, version int) ([]Update, int, error) {
 	m.mu.Lock()

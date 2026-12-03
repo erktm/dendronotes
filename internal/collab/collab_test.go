@@ -458,3 +458,29 @@ func TestClientsConverge(t *testing.T) {
 		t.Errorf("file differs from the document")
 	}
 }
+
+func TestEditOpenDocument(t *testing.T) {
+	f := newFixture(t, map[string]string{"Inbox.md": "# Inbox\r\n"})
+	add := func(s string) func(string) string { return func(text string) string { return text + s } }
+	if ok, err := f.m.Edit("Inbox.md", 1, add("x\n")); ok || err != nil {
+		t.Fatalf("closed note: %v %v", ok, err)
+	}
+	f.m.AddStream("s1", User{ID: 2, Name: "Anna"})
+	j, err := f.m.Join("s1", 2, "Inbox.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.m.Edit("Inbox.md", 1, add("- seeds\n")); !ok || err != nil {
+		t.Fatalf("open note: %v %v", ok, err)
+	}
+	// Saved at once, with the file's line breaks, and sent to the peers.
+	if got := f.file("Inbox.md"); got != "# Inbox\r\n- seeds\r\n" {
+		t.Errorf("file: %q", got)
+	}
+	if ev := f.sink.take("s1", "collab"); len(ev) != 1 || ev[0]["doc"] != j.Doc {
+		t.Errorf("collab events: %v", ev)
+	}
+	if ok, err := f.m.Edit("Inbox.md", 1, add(strings.Repeat("x", 1<<16))); ok || !errors.Is(err, soma.ErrTooLarge) {
+		t.Errorf("too large: %v %v", ok, err)
+	}
+}
