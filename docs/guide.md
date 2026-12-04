@@ -60,7 +60,19 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   note does not exist yet is shown dashed; clicking it creates the note next to the current
   one (or at the path given, e.g. `[[Projects/Idea]]`). Markdown links to notes, such as
   `[Text](Other.md)`, are synapses too.
-- **Tasks.** Checkboxes (`- [ ]`) can be ticked in both views; the file changes accordingly.
+- **Tasks.** `- [ ] something` in a note is a checkbox (right-click › Task), `- [x]` a ticked
+  one. A checkbox counts as a task when it carries `#task` or a due date, so that a shopping
+  list stays a shopping list: `- [ ] Call the plumber #task`, `- [ ] Pay the rent 📅 2026-12-24`.
+  Due dates are written the way Obsidian's Tasks plugin does, or as `[due:: 2026-12-24]`;
+  right-click › Due date puts in today's date, ready to change. The tasks button in the rail
+  lists the tasks of all notes, open, done or all, grouped by when they are due (overdue, today,
+  the next 7 days, later, no date) or by note; "Show every checkbox" adds the unmarked ones. The
+  field at the top adds a task (with an optional date) to a note called Tasks, made when it is
+  missing, or to the note that is open; it gets its mark on its own. The filter finds words
+  and `#tags` (`#garden` also finds `#garden/beds`). A click on a task opens its note at that
+  line; its box ticks it right there, also while the note is open somewhere. A task that
+  changed in the meantime is not ticked; the list is loaded again instead. The tutorial "Tasks
+  and due dates" shows it step by step.
 - **Details panel** (on wide screens). Outline of the note, its synapses, and the
   **incoming synapses**: every note that connects here, with the line it does so in.
 - **Unlinked mentions.** Below the incoming synapses, the details panel lists the notes that
