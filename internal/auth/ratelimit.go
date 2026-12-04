@@ -67,6 +67,36 @@ func (l *rateLimiter) allow(key string) (bool, time.Duration) {
 	return true, 0
 }
 
+// check reports whether key has an attempt left without using it (for
+// limits that count failures only, see spend), else how long to wait.
+func (l *rateLimiter) check(key string) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k, ok := l.perKey[key]
+	if !ok {
+		return true, 0
+	}
+	if tokens := k.lim.TokensAt(l.now()); tokens < 1 {
+		return false, time.Duration((1 - tokens) * float64(l.every))
+	}
+	return true, 0
+}
+
+// spend uses up an attempt of key (a failed one).
+func (l *rateLimiter) spend(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	l.cleanupLocked(now)
+	k, ok := l.perKey[key]
+	if !ok {
+		k = &keyLimiter{lim: rate.NewLimiter(rate.Every(l.every), l.burst)}
+		l.perKey[key] = k
+	}
+	k.seen = now
+	k.lim.AllowN(now, 1)
+}
+
 func (l *rateLimiter) cleanupLocked(now time.Time) {
 	if len(l.perKey) < maxTrackedKeys/10 {
 		return

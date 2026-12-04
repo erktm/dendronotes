@@ -18,7 +18,8 @@ import (
 // Personal API tokens let scripts use the API as their account: "read"
 // tokens only read, "write" tokens also change notes and files. No token
 // manages anything – administration, sharing and deleting somas, the
-// account itself and tokens stay with signed-in sessions.
+// account itself, its two-factor sign-in and tokens stay with signed-in
+// sessions.
 
 // tokenMay reports whether a request with an API token of scope may use rt.
 func tokenMay(rt route, method, scope string) bool {
@@ -36,8 +37,9 @@ func tokenMay(rt route, method, scope string) bool {
 	case adminOnly, somaOwner:
 		return false
 	case signedIn:
-		// The account's own data only to read; never the tokens.
-		return read && !strings.HasPrefix(rt.pattern, "/api/me/tokens")
+		// The account's own data only to read; never the tokens or the
+		// two-factor sign-in.
+		return read && !strings.HasPrefix(rt.pattern, "/api/me/tokens") && !strings.HasPrefix(rt.pattern, "/api/me/two-factor")
 	}
 	return true // somaViewer … somaEditor
 }

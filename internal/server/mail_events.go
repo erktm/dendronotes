@@ -105,6 +105,16 @@ func (s *Server) mailPasswordChanged(ctx context.Context, u store.User, how stri
 	s.queueMail(ctx, u, mail.KindPasswordChanged, d)
 }
 
+// mailTwoFactor sends the security notice when two-factor sign-in was
+// turned on or off (by the person or an admin) or got new recovery codes.
+func (s *Server) mailTwoFactor(ctx context.Context, u store.User, change string, actor *store.User) {
+	d := mail.Data{Change: change, URL: s.appLink()}
+	if actor != nil && actor.ID != u.ID {
+		d.Actor = actor.Name()
+	}
+	s.queueMail(ctx, u, mail.KindTwoFactor, d)
+}
+
 // mailEmailChanged tells the old address that the account's address
 // changed (by the person or an admin).
 func (s *Server) mailEmailChanged(ctx context.Context, before, after store.User, actor *store.User) {

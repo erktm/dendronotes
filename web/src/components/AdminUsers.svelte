@@ -120,6 +120,18 @@
     }
   }
 
+  async function disableTwoFactor(u: User) {
+    const ok = await app.ask({ title: t.disableTwoFactorTitle(u.username), message: t.disableTwoFactorText, confirmLabel: t.disableTwoFactor, danger: true })
+    if (!ok) return
+    try {
+      await admin.disableUserTwoFactor(u.id)
+      app.toast(t.twoFactorDisabled(u.username), 'info')
+      await load()
+    } catch (err) {
+      app.toast(errorMessage(err))
+    }
+  }
+
   async function endSessions(u: User) {
     try {
       await admin.endUserSessions(u.id)
@@ -182,6 +194,7 @@
               <td class="admin-muted">{strings.profile.sources[u.source] ?? u.source}</td>
               <td>
                 <span class="admin-pill" class:warn={u.disabled}>{u.disabled ? t.disabled : t.active}</span>
+                {#if u.twoFactor}<div class="admin-faint">{t.twoFactorOn}</div>{/if}
                 {#if tokenCounts[String(u.id)]}<div class="admin-faint">{t.tokens(tokenCounts[String(u.id)] ?? 0)}</div>{/if}
               </td>
               <td class="admin-muted nowrap">{admin.formatDate(u.lastLoginAt) || t.never}</td>
@@ -194,6 +207,9 @@
                   <button type="button" class="admin-btn" onclick={() => endSessions(u)}>{t.endSessions}</button>
                   {#if tokenCounts[String(u.id)]}
                     <button type="button" class="admin-btn" onclick={() => revokeTokens(u)}>{t.revokeTokens}</button>
+                  {/if}
+                  {#if u.twoFactor}
+                    <button type="button" class="admin-btn" onclick={() => disableTwoFactor(u)}>{t.disableTwoFactor}</button>
                   {/if}
                   {#if !me}
                     <button type="button" class="admin-btn" onclick={() => toggleDisabled(u)}>{u.disabled ? t.enable : t.disable}</button>

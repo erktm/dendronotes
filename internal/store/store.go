@@ -373,6 +373,22 @@ var migrations = []string{
 		updated_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
 		updated_at       INTEGER NOT NULL
 	);`,
+	// 17: two-factor sign-in with an authenticator app. users.two_factor_at
+	// is when it was turned on (0: off); two_factor holds the secret, also
+	// while a setup waits for its first code, and the newest time step used
+	// (never accepted again). Recovery codes are kept as SHA-256 only.
+	`ALTER TABLE users ADD COLUMN two_factor_at INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE two_factor (
+		user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		secret     BLOB NOT NULL,
+		last_step  INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE recovery_codes (
+		user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		code_hash TEXT NOT NULL,
+		PRIMARY KEY (user_id, code_hash)
+	);`,
 }
 
 // rebuilds are the migrations (by index) that recreate a table others refer

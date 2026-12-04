@@ -306,14 +306,25 @@ up to `DENDRONOTES_MAX_UPLOAD_MB`. The content must match the extension.
 - **Profile** (your picture at the top right, which also signs you out): profile picture,
   display name, e-mail and, for accounts with a password, a new password. Changing it signs
   out your other sessions.
+- **Two-factor sign-in** (profile, accounts with a password): after the password, signing in
+  also asks for a 6-digit code from an authenticator app on your phone (any app for time-based
+  codes works). *Turn on …* asks for your password, then shows a QR code to scan (or a key to
+  type into the app); enter the code the app shows to finish. You then see ten recovery codes,
+  only this once: keep them in a safe place, for example your password manager. Each one signs
+  you in once instead of a code (*Use a recovery code* on the sign-in page) when your phone is
+  not at hand. The profile tells how many are left; *New recovery codes …* replaces them.
+  *Turn off …* needs your password and a code. If you lost both the phone and the recovery
+  codes, an admin can switch it off for you. Your open sessions and API tokens keep working
+  either way.
 - **E-mail** (when the server has an SMTP relay, see [installation](installation.md#e-mail)):
   - With an address in your profile you get an e-mail when someone shares a soma with you, and
     one when a mention or a reply to your comments is still unread after a few minutes. Several
     at once come as one e-mail. Who reads them in dendronotes in time gets no e-mail. Both
     can be turned off under *E-mail notifications* in the profile.
   - Security notices always come: when your password was changed (by you, an admin or a
-    reset link), when an API token was created for you, and when your e-mail address was
-    changed (to the old address).
+    reset link), when two-factor sign-in was turned on or off or got new recovery codes, when
+    an API token was created for you, and when your e-mail address was changed (to the old
+    address).
   - *Forgot password?* on the sign-in page sends a link to set a new password to the address
     of your account. It works once and for one hour; afterwards all your sessions end. Only
     accounts that sign in with a password of their own in dendronotes get one (not single
@@ -325,7 +336,8 @@ up to `DENDRONOTES_MAX_UPLOAD_MB`. The content must match the extension.
   at the bottom of a note (the others in it), in the sharing dialog and in the administration.
 - **Administration** (the person with a gear in the left rail, admins only):
   - *Users*: create accounts, change role, disable, set a new password, sign out everywhere,
-    delete. A deleted account's somas go to an account you choose or to the trash. The last
+    turn off two-factor sign-in (for someone who lost the phone and the recovery codes; the
+    account gets an e-mail about it), delete. A deleted account's somas go to an account you choose or to the trash. The last
     admin can be neither demoted, disabled nor deleted. With e-mail configured, *Send a welcome
     e-mail* tells a new account its user name; leave the password empty and the e-mail carries
     a link (valid for 7 days) to choose one.

@@ -23,6 +23,7 @@ type client struct {
 	t      *testing.T
 	h      http.Handler
 	cookie *http.Cookie
+	remote string // the client's address (default: httptest's)
 }
 
 func newClient(t *testing.T, s *Server) *client {
@@ -44,6 +45,9 @@ func (c *client) do(method, path, body string, headers ...string) *httptest.Resp
 	}
 	if c.cookie != nil {
 		req.AddCookie(c.cookie)
+	}
+	if c.remote != "" {
+		req.RemoteAddr = c.remote
 	}
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)

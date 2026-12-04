@@ -115,6 +115,9 @@ type Authenticator struct {
 	shared    *rateLimiter // requests for public share links per client IP
 	signups   *rateLimiter // sign-ups and confirmations per client IP
 	addresses *rateLimiter // sign-up e-mails per address
+	codes     *rateLimiter // wrong two-factor codes per account
+	codeIPs   *rateLimiter // two-factor codes at sign-in per client IP and globally
+	pending   challenges   // sign-ins waiting for their second factor
 	allowed   map[string]bool
 	sem       chan struct{} // bounds concurrent argon2 computations (memory)
 	dummy     *Hash         // verified for unknown users, so timing reveals nothing
@@ -138,6 +141,8 @@ func New(cfg Config, st *store.Store, ips *clientip.Resolver, log *slog.Logger) 
 		shared:    newRateLimiter(250*time.Millisecond, 120, 2*time.Millisecond, 2000),
 		signups:   newRateLimiter(10*time.Second, 10, 200*time.Millisecond, 50),
 		addresses: newRateLimiter(5*time.Minute, 2, time.Millisecond, 1<<30),
+		codes:     newRateLimiter(5*time.Minute, 5, time.Millisecond, 1<<30),
+		codeIPs:   newRateLimiter(12*time.Second, 5, time.Second, 20),
 		sem:       make(chan struct{}, 2),
 	}
 	enc, err := HashPassword("not a real password", cfg.HashParams)
@@ -448,7 +453,8 @@ func (a *Authenticator) HandleMethods(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleLogin checks user name (or e-mail address) and password and starts a
-// session.
+// session; with two-factor sign-in it answers with a challenge instead
+// (twofactor.go).
 func (a *Authenticator) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	if a.cfg.Mode != ModeLocal {
 		httpx.Error(w, http.StatusNotFound, "not_available")
@@ -531,6 +537,10 @@ func (a *Authenticator) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		fail("credentials")
 		return
 	}
+	if u.TwoFactor && !u.Disabled {
+		a.askSecondFactor(w, r, u, ip)
+		return
+	}
 	a.startSession(w, r, u, ip, "")
 }
 
@@ -558,6 +568,12 @@ func (a *Authenticator) startSession(w http.ResponseWriter, r *http.Request, u s
 	if via == "" {
 		via = "password"
 	}
+	a.startSessionAs(w, r, u, ip, via, via)
+}
+
+// startSessionAs is startSession with the way of signing in for metrics
+// (via) and for the audit log (detail, e.g. with the second factor).
+func (a *Authenticator) startSessionAs(w http.ResponseWriter, r *http.Request, u store.User, ip, via, detail string) {
 	if u.Disabled {
 		a.counted(via, false)
 		a.log.Warn("login of disabled account", "ip", ip, "user", u.Username)
@@ -574,8 +590,8 @@ func (a *Authenticator) startSession(w http.ResponseWriter, r *http.Request, u s
 	_ = a.store.TouchLogin(r.Context(), u.ID)
 	a.setCookie(w, r, token)
 	a.counted(via, true)
-	a.log.Info("login", "ip", ip, "user", u.Username, "via", via)
-	a.store.Audit(r.Context(), store.AuditEntry{ActorID: u.ID, Actor: u.Username, Action: "login", Detail: via, IP: ip})
+	a.log.Info("login", "ip", ip, "user", u.Username, "via", detail)
+	a.store.Audit(r.Context(), store.AuditEntry{ActorID: u.ID, Actor: u.Username, Action: "login", Detail: detail, IP: ip})
 	httpx.WriteJSON(w, http.StatusOK, MeResponse{User: u, Mode: a.cfg.Mode, Mail: a.cfg.MailEnabled, Version: a.cfg.Version})
 }
 

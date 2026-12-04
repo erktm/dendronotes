@@ -187,8 +187,20 @@ class App {
     }
   }
 
-  async login(username: string, password: string): Promise<void> {
-    this.signedIn(await api.login(username, password))
+  /**
+   * Signs in with a password. With two-factor sign-in nobody is signed in
+   * yet: the answer is the challenge for loginCode.
+   */
+  async login(username: string, password: string): Promise<string | null> {
+    const r = await api.login(username, password)
+    if ('challenge' in r) return r.challenge
+    this.signedIn(r)
+    return null
+  }
+
+  /** Finishes a two-factor sign-in with a code of the app or a recovery code. */
+  async loginCode(challenge: string, code: string): Promise<void> {
+    this.signedIn(await api.loginCode(challenge, code))
   }
 
   /** Signs in with a confirmed sign-up (the confirmation page). */

@@ -20,6 +20,11 @@
   let signup = $state(false)
   let su = $state({ username: '', displayName: '', email: '', password: '' })
   let signupSentTo = $state('')
+  // Two-factor sign-in: the challenge after a correct password, then a code
+  // of the app or a recovery code.
+  let challenge = $state('')
+  let code = $state('')
+  let recovery = $state(false)
 
   // ?local=1 shows the password form even when single sign-on replaces it
   // (emergency access for the admin account).
@@ -64,7 +69,13 @@
     busy = true
     error = ''
     try {
-      await app.login(username.trim(), password)
+      const ch = await app.login(username.trim(), password)
+      if (ch) {
+        challenge = ch
+        code = ''
+        recovery = false
+      }
+      password = ''
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         error = strings.auth.wrongPassword
@@ -77,6 +88,37 @@
     } finally {
       busy = false
     }
+  }
+
+  async function submitCode(e: SubmitEvent) {
+    e.preventDefault()
+    if (!code.trim() || busy) return
+    busy = true
+    error = ''
+    try {
+      await app.loginCode(challenge, code)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'challenge_expired') {
+        challenge = ''
+        error = strings.auth.twoFactorExpired
+      } else if (err instanceof ApiError && err.code === 'invalid_code') {
+        error = strings.auth.twoFactorWrong
+      } else {
+        error = rateLimited(err) || errorMessage(err)
+      }
+      code = ''
+    } finally {
+      busy = false
+    }
+  }
+
+  function toggleRecovery() {
+    recovery = !recovery
+    code = error = ''
+  }
+
+  function backFromCode() {
+    challenge = code = error = ''
   }
 
   function openForgot() {
@@ -139,6 +181,37 @@
     <h1>{strings.auth.proxyTitle}</h1>
     <p class="lead">{strings.auth.proxyText}</p>
     <button class="primary" type="button" onclick={() => location.reload()}>{strings.auth.reload}</button>
+  {:else if challenge}
+    <h1>{strings.auth.twoFactorTitle}</h1>
+    <p class="lead">{recovery ? strings.auth.twoFactorRecoveryLead : strings.auth.twoFactorLead}</p>
+    <form onsubmit={submitCode}>
+      <label for="two-factor-code">{recovery ? strings.auth.twoFactorRecoveryCode : strings.auth.twoFactorCode}</label>
+      {#key recovery}
+        <input
+          id="two-factor-code"
+          name="code"
+          type="text"
+          inputmode={recovery ? 'text' : 'numeric'}
+          autocomplete={recovery ? 'off' : 'one-time-code'}
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength={recovery ? 32 : 8}
+          bind:value={code}
+          use:focusOnMount
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={error ? 'code-error' : undefined}
+          required
+        />
+      {/key}
+      {#if error}<p class="error" id="code-error" role="alert">{error}</p>{/if}
+      <button class="primary" type="submit" disabled={busy || !code.trim()}>
+        {busy ? strings.auth.twoFactorVerifying : strings.auth.twoFactorVerify}
+      </button>
+      <button class="link" type="button" onclick={toggleRecovery}>
+        {recovery ? strings.auth.twoFactorUseApp : strings.auth.twoFactorUseRecovery}
+      </button>
+      <button class="link" type="button" onclick={backFromCode}>{strings.auth.backToSignIn}</button>
+    </form>
   {:else if forgot}
     <h1>{strings.auth.forgotTitle}</h1>
     {#if sentFor}

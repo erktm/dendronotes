@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte'
   import AvatarEditor from './AvatarEditor.svelte'
   import TokensSection from './TokensSection.svelte'
+  import TwoFactorSection from './TwoFactorSection.svelte'
   import { app } from '../lib/state/app.svelte'
   import * as api from '../lib/api/soma'
   import { errorMessage } from '../lib/errors'
@@ -146,6 +147,7 @@
         </div>
       </form>
     {/if}
+    {#if local && app.profileOpen}<TwoFactorSection />{/if}
     {#if app.profileOpen}<TokensSection />{/if}
   {/if}
 </dialog>

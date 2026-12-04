@@ -368,7 +368,8 @@ directory answer, the last directory sync, and Go runtime figures. Note paths ne
 labels.
 
 **Locked out?** `dendronotes reset-password [user]` sets a new password for a local account
-(by default the admin account), enables it and ends its sessions, also while the server runs:
+(by default the admin account), enables it, turns off its two-factor sign-in and ends its
+sessions, also while the server runs:
 
 ```bash
 docker exec -it dendronotes dendronotes reset-password
