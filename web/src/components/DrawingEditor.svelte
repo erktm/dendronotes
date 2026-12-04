@@ -834,7 +834,8 @@
       clipboard = { ...clipboard, elements: made }
       return
     }
-    if (mod && k === 'd') {
+    // ⌘⇧D is the app's daily note.
+    if (mod && k === 'd' && !e.shiftKey) {
       e.preventDefault()
       duplicate()
       return

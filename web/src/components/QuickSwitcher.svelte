@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from './Icon.svelte'
+  import Icon, { type IconName } from './Icon.svelte'
   import { app } from '../lib/state/app.svelte'
   import { fuzzyMatch, highlightChunks } from '../lib/fuzzy'
   import { dirname, displayName, nameProblem } from '../lib/paths'
@@ -8,6 +8,29 @@
   type Item =
     | { kind: 'note'; path: string; dir: string; chunks: { text: string; hit: boolean }[] }
     | { kind: 'create'; name: string }
+    | { kind: 'command'; id: string; label: string; icon: IconName; run: () => void }
+
+  interface Command {
+    id: string
+    label: string
+    /** Words that find it besides its label. */
+    words: string[]
+    icon: IconName
+    run: () => void
+  }
+
+  /** Commands the switcher offers besides notes: the daily notes. */
+  const commands = $derived.by((): Command[] => {
+    if (!app.somaId) return []
+    const list: Command[] = [
+      { id: 'today', label: strings.daily.today, words: ['today', 'daily', 'journal'], icon: 'calendar', run: () => void app.openDaily() },
+    ]
+    const prev = app.adjacentDaily(-1)
+    const next = app.adjacentDaily(1)
+    if (prev) list.push({ id: 'previous', label: strings.daily.previous, words: ['previous', 'daily'], icon: 'calendar', run: () => void app.navigate(prev) })
+    if (next) list.push({ id: 'next', label: strings.daily.next, words: ['next', 'daily'], icon: 'calendar', run: () => void app.navigate(next) })
+    return list
+  })
 
   let dialog: HTMLDialogElement | undefined = $state()
   let input: HTMLInputElement | undefined = $state()
@@ -37,12 +60,17 @@
       ranked.sort((a, b) => b.score - a.score)
       ranked = ranked.slice(0, 50)
     }
-    const out: Item[] = ranked.map((r) => ({
+    // Commands lead: with no query only "today", else those that match.
+    const lower = q.toLowerCase()
+    const out: Item[] = commands
+      .filter((c) => (q ? fuzzyMatch(q, c.label) || c.words.some((w) => w.startsWith(lower)) : c.id === 'today'))
+      .map((c) => ({ kind: 'command', id: c.id, label: c.label, icon: c.icon, run: c.run }))
+    out.push(...ranked.map((r): Item => ({
       kind: 'note',
       path: r.path,
       dir: dirname(r.path),
       chunks: highlightChunks(displayName(r.path), r.hits),
-    }))
+    })))
     const exists = notes.some((p) => displayName(p).toLowerCase() === q.toLowerCase())
     if (q && !exists && !nameProblem(q) && app.can.create) out.push({ kind: 'create', name: q })
     return out
@@ -86,6 +114,7 @@
     if (!item) return
     close()
     if (item.kind === 'note') void app.navigate(item.path)
+    else if (item.kind === 'command') item.run()
     else void app.createEntry('note', folder, item.name)
   }
 
@@ -132,7 +161,7 @@
       />
     </label>
     <div class="results" id="switcher-list" role="listbox" tabindex="-1" aria-label={strings.switcher.results}>
-      {#each items as item, i (item.kind === 'note' ? item.path : `create:${item.name}`)}
+      {#each items as item, i (item.kind === 'note' ? item.path : item.kind === 'command' ? `command:${item.id}` : `create:${item.name}`)}
         <button
           type="button"
           role="option"
@@ -147,6 +176,9 @@
             <Icon name="note" size={17} />
             <span class="name">{#each item.chunks as c, ci (ci)}{#if c.hit}<b>{c.text}</b>{:else}{c.text}{/if}{/each}</span>
             <span class="path">{item.dir}</span>
+          {:else if item.kind === 'command'}
+            <Icon name={item.icon} size={17} />
+            <span class="name command">{item.label}</span>
           {:else}
             <Icon name="plus" size={17} />
             <span class="name create">{strings.switcher.create(item.name)}</span>
@@ -237,7 +269,8 @@
     color: var(--accent-strong);
     font-weight: 650;
   }
-  .create {
+  .create,
+  .command {
     color: var(--accent);
     font-weight: 550;
   }

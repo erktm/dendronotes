@@ -15,6 +15,7 @@
   import { UPLOAD_EXTENSIONS } from '../lib/files'
   import ContextMenu, { type MenuItem } from './ContextMenu.svelte'
   import { SORT_MODES } from '../lib/tree'
+  import { templateLabel } from '../lib/daily'
 
   let serverState = $state<ServerState>('checking')
 
@@ -69,9 +70,26 @@
       y: r.bottom + 4,
       items: [
         { label: strings.tree.newNote, icon: 'note', action: () => app.startCreate('new-note', targetFolder()) },
+        ...(app.templates.length
+          ? [{ label: strings.tree.newFromTemplate, icon: 'template' as const, action: () => openTemplateMenu(r) }]
+          : []),
         { label: strings.tree.newDrawing, icon: 'drawing', action: () => app.startCreate('new-drawing', targetFolder()) },
         { label: strings.tree.newFolder, icon: 'folder-plus', action: () => app.startCreate('new-folder', targetFolder()) },
       ],
+    }
+  }
+
+  /** The templates a new note next to the open one can start from. */
+  function openTemplateMenu(r: DOMRect) {
+    const folder = targetFolder()
+    newMenu = {
+      x: r.left,
+      y: r.bottom + 4,
+      items: app.templates.map((t) => ({
+        label: templateLabel(app.somaSettings, t),
+        icon: 'template' as const,
+        action: () => app.startCreate('new-note', folder, t),
+      })),
     }
   }
 </script>
@@ -119,6 +137,11 @@
           if (files.length) void app.uploadInto(files, targetFolder())
         }}
       />
+      {/if}
+      {#if app.somaId}
+        <button type="button" aria-label={strings.daily.open} title={strings.daily.open} onclick={() => void app.openDaily()}>
+          <Icon name="calendar" size={18} />
+        </button>
       {/if}
       <button type="button" aria-label={strings.tree.sortBy} title={strings.tree.sortBy} aria-haspopup="menu" onclick={openSortMenu}>
         <Icon name="sort" size={18} />

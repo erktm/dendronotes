@@ -114,6 +114,13 @@
     </div>
   </section>
 
+  {#if app.settingsOpen && app.soma}
+    <!-- Loaded on demand: the main bundle is close to its limit. -->
+    {#await import('./SomaNotesSettings.svelte') then m}
+      <m.default />
+    {/await}
+  {/if}
+
   <section aria-labelledby="settings-soma">
     <h3 id="settings-soma">{strings.settings.soma}</h3>
     <p class="note">{strings.settings.stored}</p>

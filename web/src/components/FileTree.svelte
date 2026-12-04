@@ -6,6 +6,7 @@
   import CopyDialog from './CopyDialog.svelte'
   import Icon from './Icon.svelte'
   import { app, entryKind, type NewEntryKind } from '../lib/state/app.svelte'
+  import { templateLabel } from '../lib/daily'
   import { droppedEntries, hasFolder } from '../lib/dropped'
   import { strings } from '../lib/strings'
   import type { TreeNode } from '../lib/tree'
@@ -46,6 +47,11 @@
     if (folder !== null && app.can.create) {
       items.push(
         { label: strings.tree.newNote, icon: 'note', action: () => startCreate('new-note', folder) },
+      )
+      if (app.templates.length) {
+        items.push({ label: strings.tree.newFromTemplate, icon: 'template', action: () => (menu = { x, y, items: templateItems(folder) }) })
+      }
+      items.push(
         { label: strings.tree.newDrawing, icon: 'drawing', action: () => startCreate('new-drawing', folder) },
         { label: strings.tree.newFolder, icon: 'folder-plus', action: () => startCreate('new-folder', folder) },
       )
@@ -69,6 +75,15 @@
       )
     }
     if (items.length) menu = { x, y, items } // every entry changes the soma
+  }
+
+  /** The templates to start a new note in folder from. */
+  function templateItems(folder: string): MenuItem[] {
+    return app.templates.map((t) => ({
+      label: templateLabel(app.somaSettings, t),
+      icon: 'template',
+      action: () => app.startCreate('new-note', folder, t),
+    }))
   }
 
   function ondragover(e: DragEvent) {
@@ -141,7 +156,8 @@
         <TreeInput
           depth={0}
           kind={entryKind(creatingAtRoot.kind)}
-          onsubmit={(name) => app.createEntry(entryKind(creatingAtRoot.kind), '', name)}
+          hint={creatingAtRoot.template ? strings.tree.fromTemplate(templateLabel(app.somaSettings, creatingAtRoot.template)) : undefined}
+          onsubmit={(name) => app.createEntry(entryKind(creatingAtRoot.kind), '', name, creatingAtRoot.template)}
         />
       </li>
     {/if}

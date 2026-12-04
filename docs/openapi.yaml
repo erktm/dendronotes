@@ -718,6 +718,36 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/somas/{soma}/settings:
+    parameters:
+      - $ref: "#/components/parameters/soma"
+    get:
+      summary: The soma's settings for templates and daily notes
+      description: >
+        The same for everyone with access; the defaults apply until an editor
+        changes them. They live in the state database, never in the soma.
+      responses:
+        "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/SomaSettings" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change the soma's settings for templates and daily notes (editor)
+      description: >
+        Fields left out keep their value. Nothing is created in the soma: the
+        folders appear when someone first uses a template or the daily note.
+        The settings follow a folder or template that is renamed or moved
+        (not into the trash). Open clients get a `settings` event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SomaSettings" }
+      responses:
+        "200": { description: The stored settings., content: { application/json: { schema: { $ref: "#/components/schemas/SomaSettings" } } } }
+        "400": { description: "invalid_folder, invalid_format or invalid_template", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/somas/{soma}/links:
     parameters:
       - $ref: "#/components/parameters/soma"
@@ -2417,8 +2447,8 @@ components:
             builtin_group, directory_group, name_taken, directory_unavailable,
             account_not_allowed, owner_required, folder_missing, invalid_comment,
             not_author, not_a_thread, token_not_allowed, invalid_scope,
-            invalid_expiry, too_many_tokens,
-            version_mismatch, invalid_update, shutting_down, internal_error.
+            invalid_expiry, too_many_tokens, invalid_folder, invalid_format,
+            invalid_template, version_mismatch, invalid_update, shutting_down, internal_error.
     Readiness:
       type: object
       properties:
@@ -2599,6 +2629,24 @@ components:
       properties:
         icons: { type: array, items: { $ref: "#/components/schemas/Icon" } }
         sections: { type: array, items: { $ref: "#/components/schemas/IconSection" } }
+    SomaSettings:
+      type: object
+      properties:
+        templatesFolder:
+          type: string
+          description: The folder whose notes are offered as templates (default Templates).
+        dailyFolder:
+          type: string
+          description: Where daily notes go, empty for the top level (default Journal).
+        dailyFormat:
+          type: string
+          maxLength: 100
+          description: >
+            The name of a daily note in Moment.js tokens as Obsidian writes them
+            (default YYYY-MM-DD); a slash makes folders by date.
+        dailyTemplate:
+          type: string
+          description: The note a new daily note starts from, empty for none.
     ShareLink:
       type: object
       required: [id, path, kind, createdAt]

@@ -24,6 +24,9 @@ import { readDropped } from '../dropped'
 import { isDrawingPath, withDrawingExtension } from '../drawing/paths'
 import * as drawingsApi from '../api/drawings'
 import * as linksApi from '../api/links'
+import { DEFAULT_SETTINGS, getSettings, type SomaSettings } from '../api/settings'
+import { adjacentDaily, dailyContext, dailyDate, dailyPath, dailyProblem, templatesOf } from '../daily'
+import { fillTemplate, startOfDay } from '../dates'
 import { NoteSession } from './note.svelte'
 import { live, type CollabEventName } from './live.svelte'
 import type { CollabEvent, NoticeEvent, PresenceEvent, SavedEvent } from '../api/collab'
@@ -34,7 +37,7 @@ type AuthState = 'checking' | 'anonymous' | 'authenticated'
 
 /** An inline input in the file tree. */
 export type NewEntryKind = 'new-note' | 'new-folder' | 'new-drawing'
-export type TreeEdit = { kind: NewEntryKind; parent: string } | { kind: 'rename'; path: string }
+export type TreeEdit = { kind: NewEntryKind; parent: string; template?: string } | { kind: 'rename'; path: string }
 
 /** What a tree input creates, for its edit kind. */
 export function entryKind(kind: NewEntryKind): 'note' | 'folder' | 'drawing' {
@@ -129,6 +132,11 @@ class App {
   notePaths = $derived(this.entries.filter((e) => e.type === 'file' && isNote(e.path)).map((e) => e.path))
   /** Paths of all files (for attachments). */
   filePaths = $derived(this.entries.filter((e) => e.type === 'file').map((e) => e.path))
+
+  /** The soma's settings for templates and daily notes (the same for everyone). */
+  somaSettings = $state.raw<SomaSettings>(DEFAULT_SETTINGS)
+  /** The notes offered as templates for new notes. */
+  templates = $derived(templatesOf(this.somaSettings, this.notePaths))
 
   note = $state.raw<NoteSession | null>(null)
   /** The note opened last (the center of the local graph). */
@@ -270,14 +278,18 @@ class App {
     const mode = storage(`${SORT_KEY}.${id}`)
     this.sortMode = SORT_MODES.includes(mode as SortMode) ? (mode as SortMode) : 'name'
     storage(LAST_SOMA_KEY, id)
+    this.somaSettings = DEFAULT_SETTINGS
     void this.refresh()
+    void this.loadSettings()
     live.start({
       resync: () => {
         void this.refresh()
+        void this.loadSettings()
         void this.note?.revalidate()
       },
       change: (c) => this.applyChange(c),
       access: () => void this.refreshSomas(),
+      settings: () => void this.loadSettings(),
       collab: (name, data) => this.collabEvent(name, data),
       refused: () => void this.checkSession(),
     })
@@ -433,14 +445,29 @@ class App {
     }
   }
 
-  /** Shows the inline name input for a new note, folder or drawing in parent. */
-  startCreate(kind: NewEntryKind, parent: string): void {
+  /** Shows the inline name input for a new note (from a template), folder or drawing in parent. */
+  startCreate(kind: NewEntryKind, parent: string, template?: string): void {
     if (!this.may('create')) return
     if (parent) this.expanded.add(parent)
-    this.edit = { kind, parent }
+    this.edit = { kind, parent, template }
   }
 
-  async createEntry(kind: 'note' | 'folder' | 'drawing', parent: string, rawName: string): Promise<boolean> {
+  /** Loads the soma's settings for templates and daily notes. */
+  async loadSettings(): Promise<void> {
+    const id = this.somaId
+    try {
+      const s = await getSettings()
+      if (this.somaId === id) this.somaSettings = s
+    } catch {
+      // The defaults (or what was loaded before) stay; the tree reports errors.
+    }
+  }
+
+  /**
+   * Creates a note, folder or drawing in parent and opens it; a note can
+   * start from a template (its placeholders filled in).
+   */
+  async createEntry(kind: 'note' | 'folder' | 'drawing', parent: string, rawName: string, template?: string): Promise<boolean> {
     if (!this.may('create')) return false
     const problem = nameProblem(rawName)
     if (problem) {
@@ -452,7 +479,11 @@ class App {
     if (kind === 'drawing') name = withDrawingExtension(name)
     let path = join(parent, name)
     try {
-      if (kind === 'note') await api.createNote(path)
+      if (kind === 'note' && template) {
+        const now = new Date()
+        const t = await api.readNote(template)
+        await api.createNote(path, fillTemplate(t.content, { title: displayName(path), date: now, now }))
+      } else if (kind === 'note') await api.createNote(path)
       else if (kind === 'drawing') path = (await drawingsApi.createDrawing(path, false)).path
       else await api.createFolder(path)
     } catch (err) {
@@ -916,6 +947,65 @@ class App {
     await this.refresh()
     this.focusNext = path
     await this.navigate(path)
+  }
+
+  // --- Daily notes -------------------------------------------------------
+
+  /** The day the open note is the daily note of, or null. */
+  dailyDay = $derived(this.note ? dailyDate(this.somaSettings, this.note.path) : null)
+
+  /**
+   * Opens the daily note of a day (today without one). A missing one is made
+   * from the daily template; its folder appears only then.
+   */
+  async openDaily(day: Date = new Date()): Promise<void> {
+    if (!this.somaId) return
+    if (!this.treeLoaded) await this.refresh()
+    const s = this.somaSettings
+    const problem = dailyProblem(s, day)
+    if (problem) {
+      this.toast(strings.daily.badFormat(problem))
+      return
+    }
+    const path = dailyPath(s, day)
+    if (this.notePaths.includes(path)) {
+      await this.navigate(path)
+      return
+    }
+    if (!this.can.create) {
+      this.toast(strings.daily.missing, 'info')
+      return
+    }
+    let content = ''
+    if (s.dailyTemplate) {
+      try {
+        content = fillTemplate((await api.readNote(s.dailyTemplate)).content, dailyContext(s, startOfDay(day), new Date()))
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) {
+          this.toast(errorMessage(err))
+          return
+        }
+        this.toast(strings.daily.templateMissing(s.dailyTemplate), 'info')
+      }
+    }
+    try {
+      await api.createNote(path, content)
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === 'exists')) {
+        this.toast(errorMessage(err))
+        return
+      }
+    }
+    for (const dir of ancestors(path)) this.expanded.add(dir)
+    await this.refresh()
+    this.focusNext = path
+    await this.navigate(path)
+  }
+
+  /** The existing daily note before (-1) or after (1) the open one. */
+  adjacentDaily(step: 1 | -1): string | null {
+    const day = this.dailyDay
+    return day ? adjacentDaily(this.somaSettings, this.notePaths, day, step) : null
   }
 
   /** The note a drawing was opened from: "Done" goes back there. */

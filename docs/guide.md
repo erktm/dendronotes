@@ -57,6 +57,31 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   themselves (the browser remembers it per soma). Sorted by hand, drag entries into place: that
   order is the same for everyone in the soma and comes back whenever you sort by hand again.
   Folders always come first.
+- **Templates.** Notes in the soma's templates folder (`Templates/` unless an editor chose
+  another one in the settings) are templates. "New note from template …" behind the arrow next
+  to the `+` at the top of the file tree, or in a folder's context menu, lists them; pick one,
+  then name the new note. It starts as a copy of the template with Obsidian's placeholders
+  filled in: `{{title}}` (the new note's name), `{{date}}` and `{{time}}` (today as YYYY-MM-DD
+  and the time as HH:mm), `{{date:dddd, D MMMM YYYY}}` or `{{time:h:mm A}}` with a format of your
+  own, and offsets such as `{{date+7d:YYYY-MM-DD}}` (units y, M, w, d, h, m). Formats use the
+  Moment.js tokens Obsidian uses; names of months and days are English. Templates are ordinary
+  notes; nothing marks them in the file. The Markdown snippets of the right-click menu in the
+  editor stay as they are.
+- **Daily notes.** The calendar button at the top of the file tree, ⌘⇧D / Ctrl+Shift+D or
+  "Today's daily note" in the quick switcher open today's note and create it if it is missing:
+  by default `Journal/2026-12-04.md`, made from the daily note template if the soma has one.
+  In a daily note `{{date}}` and `{{title}}` are its name, and `{{yesterday}}` and
+  `{{tomorrow}}` name the days around it, so `[[{{yesterday}}]]` links back. On a daily note
+  the arrows in the top bar go to the previous and the next daily note that exists, and "Today"
+  back to today's; the quick switcher offers them too. The folder appears only with the first
+  daily note. Viewers open daily notes that exist; contributors also create them.
+- **Settings for daily notes and templates** (Settings, ⌘, / Ctrl+,): the templates folder, the
+  daily notes folder (empty for the top level), the name format (`YYYY-MM-DD`; a slash makes
+  folders by date, as in `YYYY/MM/YYYY-MM-DD`) and the template for daily notes, with a preview
+  of today's path. They are the same for everyone in the soma and kept on the server, never in
+  the soma; editors change them. They follow a folder or template renamed in dendronotes.
+  Obsidian keeps its own settings for these in `.obsidian`: set the same folder and format in
+  both to share daily notes and templates.
 - **Attachments.** Paste an image or drop files into the editor: they are uploaded next to the
   note and embedded as `![[photo.png]]`. Files dropped on a folder in the tree (or picked with
   the upload button) go into that folder; whole folders from the Finder or Explorer arrive
@@ -176,6 +201,7 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
 | Shortcut         | Action                         |
 |------------------|--------------------------------|
 | ⌘O / Ctrl+O      | Quick switcher: open or create a note (Shift+Enter creates) |
+| ⌘⇧D / Ctrl+Shift+D | Today's daily note (created if missing) |
 | ⌘⇧F / Ctrl+Shift+F | Search notes                 |
 | ⌘⇧G / Ctrl+Shift+G | Graph (again: back to the note) |
 | ⌘E / Ctrl+E      | Switch between edit and read   |

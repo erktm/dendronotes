@@ -201,6 +201,20 @@ export const strings = {
     close: 'close',
   },
 
+  daily: {
+    today: 'Today’s daily note',
+    open: `Today’s daily note (${modShiftKey}D)`,
+    todayShort: 'Today',
+    previous: 'Previous daily note',
+    next: 'Next daily note',
+    goTo: (label: string, name: string) => `${label}: ${name}`,
+    none: (label: string) => `${label}: none`,
+    navLabel: 'Daily notes',
+    badFormat: (problem: string) => `The name format of daily notes makes no valid name: ${problem}`,
+    missing: 'There is no daily note for this day yet.',
+    templateMissing: (path: string) => `The daily note template “${path}” was not found; the note starts empty.`,
+  },
+
   collab: {
     merged: 'This note was changed elsewhere; the changes were merged in.',
     conflict: 'This note was changed elsewhere at the same place as here; both versions were kept, one after the other.',
@@ -259,8 +273,25 @@ export const strings = {
     updateSynapses: 'Update synapses and embeds on rename',
     updateSynapsesDesc:
       'When a note or file is renamed or moved, rewrite the synapses, embeds and links in other notes so they keep pointing to it.',
+    somaNotes: 'Daily notes and templates',
+    somaNotesDesc: (soma: string) =>
+      `The same for everyone in “${soma}”, kept on the server. Nothing is written into the soma until a template or a daily note is used.`,
+    somaNotesReadOnly: 'Only editors of the soma change these.',
+    templatesFolder: 'Templates folder',
+    templatesFolderDesc: 'Its notes are offered when you create a note.',
+    dailyFolder: 'Daily notes folder',
+    dailyFolderDesc: 'Empty for the top level. Created with the first daily note.',
+    dailyFormat: 'Daily note name',
+    dailyFormatDesc: 'Date tokens as in Obsidian, such as YYYY-MM-DD or dddd, D MMMM YYYY. A slash makes folders by date.',
+    dailyPreview: (path: string) => `Today: ${path}`,
+    dailyTemplate: 'Daily note template',
+    noTemplate: 'None (an empty note)',
+    missingTemplate: (path: string) => `${path} (not found)`,
+    saveSoma: 'Save for everyone',
+    savedSoma: 'Saved for everyone in the soma.',
     soma: 'Soma',
-    stored: 'Settings are stored in this browser. Your notes stay plain Markdown files; nothing is written into the soma.',
+    stored:
+      'Your own settings are stored in this browser; those for daily notes and templates belong to the soma. Your notes stay plain Markdown files; nothing is written into the soma.',
   },
 
   auth: {
@@ -1056,6 +1087,8 @@ export const strings = {
 
   tree: {
     newNote: 'New note',
+    newFromTemplate: 'New note from template …',
+    fromTemplate: (name: string) => `Note name (from “${name}”)`,
     newDrawing: 'New drawing',
     newMenu: 'New note, drawing or folder',
     drawingName: 'Drawing name',
@@ -1415,6 +1448,9 @@ export const strings = {
   /** Messages for the API's error codes (see docs/openapi.yaml). */
   errors: {
     byCode: {
+      invalid_folder: 'That folder name isn’t allowed. Avoid \\ : * ? " < > | and leading dots.',
+      invalid_format: 'That name format makes no valid note name. Avoid \\ : * ? " < > |, leading dots and empty parts.',
+      invalid_template: 'The template has to be a note in the soma.',
       domain_not_allowed: 'Accounts can’t be created with addresses of this domain here.',
       email_taken: 'An account with this e-mail address exists already.',
       invalid_pack: 'This isn’t a usable icon pack: a ZIP of SVG and PNG pictures, at most 20 MB and 500 pictures.',

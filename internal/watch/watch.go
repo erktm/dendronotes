@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -105,11 +106,18 @@ func (w *Watcher) Close() error { return w.fsw.Close() }
 func (w *Watcher) Run(ctx context.Context, out func(Batch)) {
 	pending := map[string]bool{}
 	rescan := false
+	// A folder appeared (made here or elsewhere): watch it, and any folders
+	// made inside it at once, before the batch goes out.
+	newDirs := false
 	var first time.Time
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 
 	flush := func() {
+		if newDirs {
+			newDirs = false
+			w.UpdateDirs()
+		}
 		if len(pending) == 0 && !rescan {
 			return
 		}
@@ -159,6 +167,13 @@ func (w *Watcher) Run(ctx context.Context, out func(Batch)) {
 					continue
 				}
 				pending[rel] = true
+				// Only the type of the new entry is looked at; symbolic
+				// links are not followed.
+				if ev.Has(fsnotify.Create) {
+					if fi, err := os.Lstat(ev.Name); err == nil && fi.IsDir() {
+						newDirs = true
+					}
+				}
 			}
 			if ev.Has(fsnotify.Remove | fsnotify.Rename) {
 				w.forget(ev.Name)

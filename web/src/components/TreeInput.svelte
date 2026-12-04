@@ -8,16 +8,21 @@
     depth,
     kind,
     initial = '',
+    hint,
     onsubmit,
   }: {
     depth: number
     kind: 'note' | 'folder' | 'drawing'
     initial?: string
+    /** Replaces the placeholder (a new note from a template names it). */
+    hint?: string
     onsubmit: (name: string) => Promise<boolean>
   } = $props()
 
   let input: HTMLInputElement | undefined = $state()
-  const placeholder = $derived(kind === 'folder' ? strings.tree.folderName : kind === 'drawing' ? strings.tree.drawingName : strings.tree.noteName)
+  const placeholder = $derived(
+    hint ?? (kind === 'folder' ? strings.tree.folderName : kind === 'drawing' ? strings.tree.drawingName : strings.tree.noteName),
+  )
   let busy = false
   let done = false
 

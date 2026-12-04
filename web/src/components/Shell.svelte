@@ -29,6 +29,7 @@
   import { settings } from '../lib/state/settings.svelte'
   import { router } from '../lib/router.svelte'
   import { displayName } from '../lib/paths'
+  import { dailyPath } from '../lib/daily'
   import { strings } from '../lib/strings'
 
   const narrow = window.matchMedia('(max-width: 760px)')
@@ -181,6 +182,10 @@
   const crumbs = $derived(app.note ? app.note.path.split('/') : [])
   /** An editable note is open (not loading, missing or an attachment). */
   const noteReady = $derived(app.note?.status === 'ready')
+  // On a daily note: the existing ones before and after it, and today's.
+  const prevDaily = $derived(app.dailyDay ? app.adjacentDaily(-1) : null)
+  const nextDaily = $derived(app.dailyDay ? app.adjacentDaily(1) : null)
+  const onToday = $derived(app.note?.path === dailyPath(app.somaSettings, new Date()))
 
   // --- Export: Markdown with the title on top, or the reading view printed
   let exportMenu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
@@ -274,6 +279,9 @@
       e.preventDefault()
       sidebarOpen = true
       app.openSearch()
+    } else if (key === 'd' && e.shiftKey) {
+      e.preventDefault()
+      void app.openDaily()
     } else if (key === 'o') {
       e.preventDefault()
       app.switcherOpen = true
@@ -350,6 +358,33 @@
         {/if}
       </nav>
       <div class="tools">
+        {#if app.dailyDay}
+          <div class="daily" role="group" aria-label={strings.daily.navLabel}>
+            <button
+              type="button"
+              class="icon-btn"
+              disabled={!prevDaily}
+              aria-label={prevDaily ? strings.daily.goTo(strings.daily.previous, displayName(prevDaily)) : strings.daily.none(strings.daily.previous)}
+              title={prevDaily ? strings.daily.goTo(strings.daily.previous, displayName(prevDaily)) : strings.daily.none(strings.daily.previous)}
+              onclick={() => prevDaily && void app.navigate(prevDaily)}
+            >
+              <Icon name="chevron-left" size={18} />
+            </button>
+            <button type="button" class="today" disabled={onToday} title={strings.daily.open} onclick={() => void app.openDaily()}>
+              {strings.daily.todayShort}
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              disabled={!nextDaily}
+              aria-label={nextDaily ? strings.daily.goTo(strings.daily.next, displayName(nextDaily)) : strings.daily.none(strings.daily.next)}
+              title={nextDaily ? strings.daily.goTo(strings.daily.next, displayName(nextDaily)) : strings.daily.none(strings.daily.next)}
+              onclick={() => nextDaily && void app.navigate(nextDaily)}
+            >
+              <Icon name="chevron" size={18} />
+            </button>
+          </div>
+        {/if}
         {#if save}
           <span class="save {save.kind}" role="status">{save.label}</span>
         {/if}
@@ -596,6 +631,36 @@
   }
   .icon-btn.on {
     color: var(--accent);
+  }
+  .icon-btn:disabled {
+    background: transparent;
+    color: var(--text-faint);
+    cursor: default;
+  }
+  .daily {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: 6px;
+  }
+  .today {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 550;
+    cursor: pointer;
+  }
+  .today:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+  .today:disabled {
+    color: var(--text-faint);
+    cursor: default;
   }
   .workspace {
     display: flex;

@@ -35,6 +35,8 @@ Kubernetes, also in an air gap.
 - **Links** to notes and drawings that keep working when they move, for people in the soma or
   public and read-only, with an optional expiry.
 - **Search** across all notes with phrases and `#tags`.
+- **Daily notes and templates** as in Obsidian: today's note with one shortcut, notes started from
+  templates with `{{date}}`, `{{time}}` and `{{title}}` filled in; folders and formats per soma.
 - **Designs**: thirteen, each with a light and a dark variant, from tissue stains and
   fluorescence to true black for OLED screens; four are drawn like a neurobiologist's notes,
   with neurons in the margins (Lab notebook, E-paper, Colored pencil, Cyanotype).
