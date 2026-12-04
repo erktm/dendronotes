@@ -1068,6 +1068,7 @@ export const strings = {
     folder: 'Folder',
     loading: 'Loading folders …',
     copy: 'Copy',
+    withFiles: 'Also copy the pictures and files the note shows or links to',
     hint: 'A copy starts fresh: comments, links and earlier versions stay with the original. A taken name gets a number.',
     done: (name: string, soma: string) => `Copied “${name}” to ${soma}.`,
     notCopied: (reason: string) => `This file can’t be copied: ${reason}.`,

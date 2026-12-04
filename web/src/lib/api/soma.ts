@@ -146,9 +146,9 @@ export interface CopyResult {
   skipped: { file: string; reason: string }[]
 }
 
-/** Copies a file or folder of the open soma into a folder of a soma (this one or another). */
-export const copyTo = (from: string, soma: string, to: string) =>
-  request<CopyResult>('POST', `${somaBase()}/copy`, { body: { from, soma, to } })
+/** Copies a file or folder of the open soma into a folder of a soma (this one or another); withFiles brings a note's pictures and files along. */
+export const copyTo = (from: string, soma: string, to: string, withFiles = false) =>
+  request<CopyResult>('POST', `${somaBase()}/copy`, { body: { from, soma, to, withFiles } })
 
 /** The entries of any soma the account can open (to pick where a copy goes). */
 export const treeOf = (soma: string) => request<{ entries: Entry[] }>('GET', `/api/somas/${encodeURIComponent(soma)}/tree`)

@@ -51,6 +51,9 @@ func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 		From string `json:"from"`
 		Soma string `json:"soma"`
 		To   string `json:"to"`
+		// WithFiles copies the pictures and files a single note refers to
+		// along with it (a folder brings everything inside it anyway).
+		WithFiles bool `json:"withFiles"`
 	}
 	if err := httpx.DecodeJSON(w, r, &body, 16<<10); err != nil {
 		httpx.WriteDecodeError(w, err)
@@ -172,9 +175,50 @@ func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res.Path, res.Files = landed, 1
+		if body.WithFiles && soma.IsNote(from) {
+			s.copyNoteFiles(src, dst, from, path.Dir(landed), me.ID, &res)
+		}
 	}
 	dst.SyncAfterWrite(ctx)
 	httpx.WriteJSON(w, http.StatusCreated, res)
+}
+
+// copyNoteFiles copies the attachments a note refers to next to its copy in
+// folder: files in the note's folder (or below it) keep their place relative
+// to the note, so relative links keep working; others go next to it by name.
+// A name that is taken there is left alone: the copy refers to what is there.
+func (s *Server) copyNoteFiles(src, dst *somas.Runtime, note, folder string, by int64, res *copyResult) {
+	n, err := src.Soma.ReadNote(note)
+	if err != nil {
+		return
+	}
+	files, err := publicFiles(src, note, n.Content)
+	if err != nil {
+		return
+	}
+	dir := path.Dir(note)
+	for _, f := range files {
+		e, err := src.Soma.Stat(f)
+		if err != nil || e.Type != "file" {
+			continue
+		}
+		rel := path.Base(f)
+		if dir == "." {
+			rel = f
+		} else if strings.HasPrefix(f, dir+"/") {
+			rel = strings.TrimPrefix(f, dir+"/")
+		}
+		target := path.Join(folder, rel)
+		if _, err := dst.Soma.Stat(target); err == nil {
+			res.Skipped = append(res.Skipped, copySkip{File: f, Reason: "a file with this name is already there"})
+			continue
+		}
+		if _, reason := s.copyFile(src, dst, e, target, false, by); reason != "" {
+			res.Skipped = append(res.Skipped, copySkip{File: f, Reason: reason})
+			continue
+		}
+		res.Files++
+	}
 }
 
 // copyFile copies one file to target in dst, as a new note, drawing or
