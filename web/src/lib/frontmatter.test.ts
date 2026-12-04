@@ -116,9 +116,9 @@ describe('readFrontMatter', () => {
   })
 
   it('shows more than a form can hold as YAML', () => {
-    expect(one('author:\n  name: Ada\n  born: 1815')).toMatchObject({ type: 'yaml', text: '\n  name: Ada\n  born: 1815' })
-    expect(one('text: |\n  line one\n  # not a comment\n')).toMatchObject({ type: 'yaml', text: '|\n  line one\n  # not a comment' })
-    expect(one('a: one\n  two')).toMatchObject({ type: 'yaml', text: 'one\n  two' })
+    expect(one('author:\n  name: Ada\n  born: 1815')).toMatchObject({ type: 'yaml', text: 'name: Ada\nborn: 1815' })
+    expect(one('text: |\n  line one\n  # not a comment\n')).toMatchObject({ type: 'yaml', text: '|\nline one\n# not a comment' })
+    expect(one('a: one\n  two')).toMatchObject({ type: 'yaml', text: 'one\ntwo' })
     expect(one('a: {x: 1}')).toMatchObject({ type: 'yaml', text: '{x: 1}' })
     expect(one('a: [[Note]]')).toMatchObject({ type: 'yaml', text: '[[Note]]' })
     expect(one("a: [it's, x]")).toMatchObject({ type: 'list', items: ["it's", 'x'] })

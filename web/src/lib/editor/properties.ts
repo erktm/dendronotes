@@ -36,7 +36,7 @@ export const FrontMatterSyntax: MarkdownConfig = {
       name: 'FrontMatter',
       before: 'HorizontalRule',
       parse(cx: BlockContext, line: Line): boolean {
-        if (cx.lineStart !== 0 || cx.depth > 0 || line.text.replace(/[ \t\r]+$/, '') !== '---') return false
+        if (cx.lineStart !== 0 || line.text.replace(/[ \t\r]+$/, '') !== '---') return false
         // The block context keeps its input to itself; without it, no front matter.
         const input = (cx as unknown as { input?: Input }).input
         if (!input) return false

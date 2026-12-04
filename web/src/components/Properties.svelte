@@ -231,7 +231,7 @@
   }
 </script>
 
-<section class="properties" class:in-editor={inEditor} aria-label={s.label} bind:this={root}>
+<section class="properties" class:in-editor={inEditor} class:as-text={!asForm} aria-label={s.label} bind:this={root}>
   {#if model.fm || model.adding}
     <div class="head">
       <span class="title">{s.label}</span>
@@ -403,8 +403,9 @@
     line-height: 1.45;
     white-space: normal;
   }
-  .properties:empty {
-    display: none;
+  /* In the editor the YAML lines follow right below. */
+  .properties.in-editor.as-text {
+    margin-bottom: var(--space-1);
   }
   .head {
     display: flex;

@@ -501,6 +501,14 @@ const DECIMAL = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
 
+/** The YAML of a value to show: its lines without their common indentation. */
+function dedent(yaml: string): string {
+  const [first = '', ...rest] = yaml.replace(/\r/g, '').split('\n')
+  const indent = Math.min(...rest.filter((l) => l.trim()).map((l) => /^ */.exec(l)![0].length))
+  const lines = rest.map((l) => l.slice(Number.isFinite(indent) ? indent : 0))
+  return (first.trim() ? [first.trim(), ...lines] : lines).join('\n')
+}
+
 /** tags: a, b (or a b) as Obsidian once wrote them: a list in a plain value. */
 function legacyList(key: string, text: string): string[] {
   if (key !== 'tags') return [text]
@@ -525,7 +533,7 @@ function toProperty(src: string, e: Entry): Property {
       return p
     case 'yaml':
       p.type = 'yaml'
-      p.text = src.slice(e.valueFrom, e.contentEnd).replace(/^[ \t]+/, '')
+      p.text = dedent(src.slice(e.valueFrom, e.contentEnd))
       return p
   }
   const s = e.scalar!
