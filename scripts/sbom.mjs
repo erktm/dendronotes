@@ -36,7 +36,7 @@ function epoch() {
   }
 }
 
-// --- Licenses of Go modules --------------------------------------------------
+// --- Licenses from license files (Go modules, a few npm packages) ---------------
 
 function classify(text) {
   const t = text.replace(/\s+/g, ' ')
@@ -50,8 +50,7 @@ function classify(text) {
   return null
 }
 
-function goLicense(module) {
-  const dir = join(root, 'vendor', module)
+function fileLicense(dir) {
   if (!existsSync(dir)) return null
   const files = readdirSync(dir).filter((f) => /^(LICEN[CS]E|COPYING)(\.(md|txt))?$/i.test(f))
   for (const f of files) {
@@ -60,6 +59,8 @@ function goLicense(module) {
   }
   return null
 }
+
+const goLicense = (module) => fileLicense(join(root, 'vendor', module))
 
 // --- Components -----------------------------------------------------------------
 
@@ -102,14 +103,16 @@ for (const [key, p] of Object.entries(lock.packages ?? {})) {
   if (!key.startsWith('node_modules/') || p.dev || p.devOptional) continue
   const name = key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
   const purl = `pkg:npm/${name.replace(/^@/, '%40')}@${p.version}`
-  if (!p.license) unknown.push(`${name}@${p.version}`)
+  // A few packages name their license only in the license file (khroma).
+  const license = p.license ?? fileLicense(join(root, 'web', key))
+  if (!license) unknown.push(`${name}@${p.version}`)
   components.push({
     type: 'library',
     'bom-ref': purl,
     name,
     version: p.version,
     purl,
-    ...(p.license ? { licenses: [{ expression: p.license }] } : {}),
+    ...(license ? { licenses: [{ expression: license }] } : {}),
     ...(p.integrity ? { hashes: [integrityHash(p.integrity)] } : {}),
   })
 }
