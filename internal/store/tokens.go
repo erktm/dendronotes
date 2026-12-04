@@ -87,19 +87,13 @@ func (s *Store) LookupToken(ctx context.Context, token, ip string) (User, APITok
 	if !strings.HasPrefix(token, TokenPrefix) || len(token) > 128 {
 		return User{}, APIToken{}, false
 	}
-	var u User
-	var created, login int64
-	var style string
-	var photo int64
+	var r userRow
 	t, err := scanToken(s.db.QueryRowContext(ctx, `SELECT `+prefixed("t", tokenCols)+`, `+prefixed("u", userCols)+`
-		FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`, tokenHash(token)),
-		&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Role, &u.Source, &u.PasswordHash, &u.OIDCIssuer, &u.OIDCSubject,
-		&u.LDAPID, &u.Disabled, &created, &login, &style, &photo, &u.MailComments, &u.MailShares)
+		FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`, tokenHash(token)), r.dest()...)
 	if err != nil {
 		return User{}, APIToken{}, false
 	}
-	u.CreatedAt, u.LastLoginAt = fromUnix(created), fromUnix(login)
-	u.Avatar = avatarOf(u.ID, style, photo)
+	u := r.user()
 	now := s.unixNow()
 	if u.Disabled || (!t.ExpiresAt.IsZero() && now >= t.ExpiresAt.Unix()) {
 		return User{}, APIToken{}, false

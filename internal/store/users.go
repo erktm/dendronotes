@@ -49,6 +49,9 @@ type User struct {
 	// Which notifications reach the account by email as well.
 	MailComments bool `json:"mailComments"`
 	MailShares   bool `json:"mailShares"`
+	// TwoFactor: signing in with the password also needs a code
+	// (twofactor.go).
+	TwoFactor bool `json:"twoFactor"`
 }
 
 // Name is what the UI shows: the display name, else the user name.
@@ -59,23 +62,38 @@ func (u User) Name() string {
 	return u.Username
 }
 
-const userCols = `id, username, display_name, email, role, source, password_hash, oidc_issuer, oidc_subject, ldap_id, disabled, created_at, last_login_at, avatar_style, avatar_photo, mail_comments, mail_shares`
+const userCols = `id, username, display_name, email, role, source, password_hash, oidc_issuer, oidc_subject, ldap_id, disabled, created_at, last_login_at, avatar_style, avatar_photo, mail_comments, mail_shares, two_factor_at`
+
+// userRow receives the columns of userCols.
+type userRow struct {
+	u                         User
+	created, login, twoFactor int64
+	style                     string
+	photo                     int64
+}
+
+func (r *userRow) dest() []any {
+	u := &r.u
+	return []any{&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Role, &u.Source, &u.PasswordHash,
+		&u.OIDCIssuer, &u.OIDCSubject, &u.LDAPID, &u.Disabled, &r.created, &r.login, &r.style, &r.photo,
+		&u.MailComments, &u.MailShares, &r.twoFactor}
+}
+
+func (r *userRow) user() User {
+	u := r.u
+	u.CreatedAt, u.LastLoginAt = fromUnix(r.created), fromUnix(r.login)
+	u.Avatar = avatarOf(u.ID, r.style, r.photo)
+	u.TwoFactor = r.twoFactor != 0
+	return u
+}
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
-	var (
-		u              User
-		created, login int64
-		style          string
-		photo          int64
-	)
-	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Role, &u.Source, &u.PasswordHash,
-		&u.OIDCIssuer, &u.OIDCSubject, &u.LDAPID, &u.Disabled, &created, &login, &style, &photo, &u.MailComments, &u.MailShares)
+	var r userRow
+	err := row.Scan(r.dest()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
-	u.CreatedAt, u.LastLoginAt = fromUnix(created), fromUnix(login)
-	u.Avatar = avatarOf(u.ID, style, photo)
-	return u, err
+	return r.user(), err
 }
 
 // CreateUser adds an account; ErrTaken if the user name (case-insensitive)
@@ -316,23 +334,14 @@ func (s *Store) LookupSession(ctx context.Context, token string, ttl time.Durati
 	var (
 		sid           int64
 		expires, seen int64
+		r             userRow
 	)
 	row := s.db.QueryRowContext(ctx, `SELECT s.id, s.expires_at, s.seen_at, `+prefixed("u", userCols)+`
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash(token))
-	var (
-		u              User
-		created, login int64
-		style          string
-		photo          int64
-	)
-	err := row.Scan(&sid, &expires, &seen, &u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Role, &u.Source,
-		&u.PasswordHash, &u.OIDCIssuer, &u.OIDCSubject, &u.LDAPID, &u.Disabled, &created, &login, &style, &photo,
-		&u.MailComments, &u.MailShares)
-	if err != nil {
+	if err := row.Scan(append([]any{&sid, &expires, &seen}, r.dest()...)...); err != nil {
 		return User{}, 0, false
 	}
-	u.CreatedAt, u.LastLoginAt = fromUnix(created), fromUnix(login)
-	u.Avatar = avatarOf(u.ID, style, photo)
+	u := r.user()
 	now := s.unixNow()
 	if now >= expires || u.Disabled {
 		return User{}, 0, false
