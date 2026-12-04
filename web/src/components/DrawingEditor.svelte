@@ -19,33 +19,47 @@
   import IconLibrary from './IconLibrary.svelte'
   import { DrawingDoc } from '../lib/drawing/doc.svelte'
   import { SceneLayer, measureText } from '../lib/drawing/dom'
-  import { newIcon, newImage, newLine, newPen, newShape, newText } from '../lib/drawing/create'
+  import { newFrame, newIcon, newImage, newLine, newPen, newShape, newText } from '../lib/drawing/create'
   import { type Box, type Pt, boxFrom, center, dist, grow, simplify, snap } from '../lib/drawing/geometry'
   import { ALL_HANDLES, CORNERS, type Handle, bindTargetAt, elementsIn, handlePoint, hitAll, hitTest, resizeBox, shapeAt } from '../lib/drawing/hit'
-  import { LINE_HEIGHT, labelArea, midpoint, textBox } from '../lib/drawing/render'
+  import { LINE_HEIGHT, frameTitleArea, labelArea, midpoint, textBox } from '../lib/drawing/render'
   import {
+    type AlignTo,
     type LinearEl,
     type Order,
     type Scene,
     type ShapeType,
     add,
+    align,
     bindingAt,
     bounds,
     copies,
+    distribute,
+    enclose,
     find,
     fit,
+    group,
+    groupAt,
     hasText,
     isBox,
+    isFrame,
     isLinear,
     isShape,
     isShapeType,
     move,
     newId,
+    outermost,
     remove,
     reorder,
     replace,
     route,
     sceneBounds,
+    setLocked,
+    settle,
+    ungroup,
+    unitOf,
+    unitsOf,
+    withContents,
   } from '../lib/drawing/scene'
   import { keysOf, restyle, styleOf, type StyleKey } from '../lib/drawing/style'
   import { drawingTitle } from '../lib/drawing/paths'
@@ -73,7 +87,7 @@
     onedit?: () => void
   } = $props()
 
-  type Tool = 'select' | 'hand' | ShapeType | 'line' | 'arrow' | 'pen' | 'text'
+  type Tool = 'select' | 'hand' | ShapeType | 'line' | 'arrow' | 'pen' | 'text' | 'frame'
 
   const GRID = 20
   /** Handle size on screen. */
@@ -99,6 +113,11 @@
   let zoom = $state(1)
   let marquee = $state.raw<Box | null>(null)
   let bindHint = $state<string | null>(null)
+  /** The frame a drag would drop the moved elements into. */
+  let frameHint = $state<string | null>(null)
+  /** The group entered with a double-click: clicks pick what lies in it, one level deeper. */
+  let scope = $state<string | null>(null)
+  let canvasMenu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
   let spaceDown = $state(false)
   let panning = $state(false)
   let editing = $state.raw<{ id: string; before: Scene; created: boolean } | null>(null)
@@ -228,22 +247,35 @@
 
   const selection = $derived(scene.elements.filter((e) => selected.has(e.id)))
   const single = $derived(selection.length === 1 ? selection[0]! : null)
+  /** The selection in the parts picked as one (groups, single elements), leaving out what lies in selected frames. */
+  const units = $derived(unitsOf(scene, new Set(outermost(scene, selected)), scope))
+  const anyLocked = $derived(selection.some((e) => e.locked))
+  const lockedCount = $derived(scene.elements.filter((e) => e.locked).length)
+  /** Something selected is a group (at the level of the entered group). */
+  const grouped = $derived(selection.some((e) => groupAt(e, scope) !== null))
   /** The box handles resize: a single shape, text or picture by itself, else the selection's bounds. */
-  const frame = $derived<Box | null>(
+  const selBox = $derived<Box | null>(
     single && isBox(single) ? { x: single.x, y: single.y, w: single.w, h: single.h } : selection.length ? sceneBounds(scene, selected) : null,
   )
   const handles = $derived<readonly Handle[]>(
-    !mayEdit || !frame || (single && isLinear(single)) ? [] : single?.type === 'text' || selection.length > 1 ? CORNERS : ALL_HANDLES,
+    !mayEdit || !selBox || (single && isLinear(single)) || anyLocked ? [] : single?.type === 'text' || selection.length > 1 ? CORNERS : ALL_HANDLES,
   )
 
-  // Drop ids that are gone (undo, someone else's version).
+  // Drop ids that are gone (undo, someone else's version), and a group that ended.
   $effect(() => {
     if ([...selected].some((id) => !find(scene, id))) selected = new Set([...selected].filter((id) => find(scene, id)))
+    if (scope && !scene.elements.some((e) => e.groups?.includes(scope!))) scope = null
   })
+
+  /** The ids picked together with el: its group where a group is entered, the unlocked ones only. */
+  function unit(el: DrawingElement): string[] {
+    return unitOf(scene, el, scope).filter((id) => !find(scene, id)?.locked)
+  }
 
   const panelKeys = $derived.by((): ReadonlySet<StyleKey> => {
     if (selection.length) return new Set(selection.flatMap(keysOf))
     if (isShapeType(tool)) return new Set(keysOf(newShape(tool, { x: 0, y: 0, w: 0, h: 0 }, style)))
+    if (tool === 'frame') return new Set(keysOf(newFrame({ x: 0, y: 0, w: 0, h: 0 }, style)))
     const probe: Record<string, StyleKey[]> = {
       line: ['stroke', 'width', 'dash', 'elbow', 'font', 'size'],
       arrow: ['stroke', 'width', 'dash', 'startHead', 'endHead', 'elbow', 'font', 'size'],
@@ -264,17 +296,87 @@
     if (mayEdit && selected.size) doc.commit(reorder(scene, selected, order))
   }
 
-  function duplicate() {
-    if (!mayEdit || !selection.length) return
-    const made = copies(selection, 20)
-    doc.commit(add(scene, ...made))
-    selected = new Set(made.map((e) => e.id))
+  /** The selected elements and what lies in the selected frames, in stacking order. */
+  function selectedWithContents() {
+    const all = withContents(scene, selected)
+    return scene.elements.filter((e) => all.has(e.id))
   }
 
+  /** Adds copies; they join the frames they land in, and are selected. */
+  function addCopies(base: Scene, made: DrawingElement[]) {
+    const ids = made.map((e) => e.id)
+    const next = settle(add(base, ...made), ids)
+    doc.commit(next)
+    selected = new Set(outermost(next, new Set(ids)))
+  }
+
+  function duplicate() {
+    if (!mayEdit || !selection.length) return
+    addCopies(scene, copies(selectedWithContents(), 20, scene))
+  }
+
+  /** Removes the selection, with what lies in selected frames. */
   function deleteSelection() {
     if (!mayEdit || !selected.size) return
-    doc.commit(remove(scene, selected))
+    doc.commit(remove(scene, withContents(scene, selected)))
     selected = new Set()
+  }
+
+  // --- Arranging: align, distribute, groups, locks, frames ------------------
+
+  function alignTo(to: AlignTo) {
+    if (mayEdit && units.length >= 2) doc.commit(align(scene, units, to))
+  }
+
+  function distributeAlong(axis: 'x' | 'y') {
+    if (mayEdit && units.length >= 3) doc.commit(distribute(scene, units, axis))
+  }
+
+  function groupSelection() {
+    if (!mayEdit || units.length < 2) return
+    doc.commit(group(scene, new Set(units.flat()), scope))
+  }
+
+  function ungroupSelection() {
+    if (!mayEdit) return
+    doc.commit(ungroup(scene, selected, scope))
+  }
+
+  /** Locks the selection, or unlocks it when all of it is locked. */
+  function toggleLock() {
+    if (!mayEdit || !selection.length) return
+    doc.commit(setLocked(scene, selected, !selection.every((e) => e.locked)))
+  }
+
+  /** Unlocks ids (a locked element found by a right-click) and selects them. */
+  function unlock(ids: ReadonlySet<string>) {
+    if (!mayEdit) return
+    doc.commit(setLocked(scene, ids, false))
+    selected = ids
+  }
+
+  function unlockAll() {
+    unlock(new Set(scene.elements.filter((e) => e.locked).map((e) => e.id)))
+  }
+
+  /** Puts the selection into a new frame around it, and lets its title be written. */
+  function frameSelection() {
+    const b = mayEdit && selection.length ? sceneBounds(scene, selected) : null
+    if (!b) return
+    const pad = 20
+    const title = style.size * LINE_HEIGHT + 8
+    const el = newFrame({ x: b.x - pad, y: b.y - pad - title, w: b.w + 2 * pad, h: b.h + 2 * pad + title }, style)
+    doc.commit(enclose(add(scene, el), el.id))
+    selected = new Set([el.id])
+    startEditing(el.id)
+  }
+
+  /** Removes a frame; what lay in it stays where it is. */
+  function removeFrame() {
+    if (!mayEdit || !single || !isFrame(single)) return
+    const inside = scene.elements.filter((e) => e.frame === single.id).map((e) => e.id)
+    doc.commit(remove(scene, new Set([single.id])))
+    selected = new Set(inside)
   }
 
   function setSketchy(on: boolean) {
@@ -333,10 +435,10 @@
 
   type Gesture =
     | { kind: 'pan'; sx: number; sy: number; x: number; y: number }
-    | { kind: 'move'; start: Pt; before: Scene; base: Scene; ids: ReadonlySet<string>; box: Box; moved: boolean; next?: string }
+    | { kind: 'move'; start: Pt; before: Scene; base: Scene; ids: ReadonlySet<string>; box: Box; moved: boolean; next?: string[] }
     | { kind: 'resize'; handle: Handle; frame: Box; before: Scene; ids: ReadonlySet<string> }
     | { kind: 'end'; which: 0 | 1; el: LinearEl; before: Scene }
-    | { kind: 'shape'; type: ShapeType; id: string; start: Pt; before: Scene }
+    | { kind: 'shape'; type: ShapeType | 'frame'; id: string; start: Pt; before: Scene }
     | { kind: 'line'; el: LinearEl; before: Scene; exclude: ReadonlySet<string> }
     | { kind: 'pen'; points: Pt[]; id: string; before: Scene }
     | { kind: 'marquee'; start: Pt; base: ReadonlySet<string> }
@@ -352,6 +454,7 @@
     gesture = null
     marquee = null
     bindHint = null
+    frameHint = null
     panning = false
   }
 
@@ -405,6 +508,13 @@
         gesture = { kind: 'shape', type: tool, id: el.id, start, before }
         return
       }
+      case 'frame': {
+        const start = snapPt(p)
+        const el = newFrame({ x: start[0], y: start[1], w: 0, h: 0 }, style)
+        doc.preview(add(before, el))
+        gesture = { kind: 'shape', type: 'frame', id: el.id, start, before }
+        return
+      }
       case 'line':
       case 'arrow': {
         const target = bindTargetAt(before, p, 10 / zoom, new Set())
@@ -432,11 +542,13 @@
   function selectDown(e: PointerEvent, p: Pt) {
     const before = scene
     const reach = HANDLE / zoom
-    if (frame) {
+    if (selBox) {
       for (const h of handles) {
-        const hp = handlePoint(frame, h)
+        const hp = handlePoint(selBox, h)
         if (Math.abs(p[0] - hp[0]) <= reach && Math.abs(p[1] - hp[1]) <= reach) {
-          gesture = { kind: 'resize', handle: h, frame, before, ids: selected }
+          // Several elements scale as one, with what lies in their frames; a frame alone keeps what is in it as it is.
+          const ids = selected.size > 1 ? withContents(before, selected) : selected
+          gesture = { kind: 'resize', handle: h, frame: selBox, before, ids }
           return
         }
       }
@@ -452,36 +564,49 @@
       }
     }
     const under = hitAll(before, p, 6 / zoom, measure)
-    // The selected element keeps the pointer, even below others; clicking it
-    // again without moving selects the next one underneath (the elements lying
+    // The selection keeps the pointer, even below others; clicking it again
+    // without moving selects the next one underneath (the elements lying
     // close or on top of each other are reached one after the other).
-    const keep = !e.shiftKey && single ? under.findIndex((x) => x.id === single.id) : -1
+    const units = under.map(unit)
+    const isSelection = (u: string[]) => u.length === selected.size && u.every((id) => selected.has(id))
+    const keep = e.shiftKey ? -1 : units.findIndex(isSelection)
     const hit = keep >= 0 ? under[keep]! : under[0]
-    const next = keep >= 0 && under.length > 1 ? under[(keep + 1) % under.length]!.id : undefined
+    let next: string[] | undefined
+    for (let i = 1; keep >= 0 && i < units.length && !next; i++) {
+      const u = units[(keep + i) % units.length]!
+      if (!isSelection(u)) next = u
+    }
     if (!hit) {
-      if (!e.shiftKey) selected = new Set()
+      if (!e.shiftKey) {
+        selected = new Set()
+        scope = null
+      }
       gesture = { kind: 'marquee', start: p, base: selected }
       return
     }
+    // A click outside the entered group leaves it.
+    if (scope && !hit.groups?.includes(scope)) scope = null
+    const picked = unit(hit)
     if (e.shiftKey) {
       const next = new Set(selected)
-      if (next.has(hit.id)) {
-        next.delete(hit.id)
+      if (picked.every((id) => next.has(id))) {
+        for (const id of picked) next.delete(id)
         selected = next
         return
       }
-      next.add(hit.id)
+      for (const id of picked) next.add(id)
       selected = next
-    } else if (!selected.has(hit.id)) {
-      selected = new Set([hit.id])
+    } else if (!picked.every((id) => selected.has(id))) {
+      selected = new Set(picked)
     }
     let ids = selected
     let base = before
-    // Alt-drag moves a copy.
+    // Alt-drag moves a copy (with what lies in its frames).
     if (e.altKey && mayEdit) {
-      const made = copies(before.elements.filter((x) => ids.has(x.id)), 0)
+      const all = withContents(before, ids)
+      const made = copies(before.elements.filter((x) => all.has(x.id)), 0, before)
       base = add(before, ...made)
-      ids = new Set(made.map((x) => x.id))
+      ids = new Set(outermost(base, new Set(made.map((x) => x.id))))
     }
     const box = sceneBounds(base, ids) ?? { x: p[0], y: p[1], w: 0, h: 0 }
     gesture = { kind: 'move', start: p, before, base, ids, box, moved: false, next }
@@ -518,7 +643,9 @@
           dx = snap(g.box.x + dx, GRID) - g.box.x
           dy = snap(g.box.y + dy, GRID) - g.box.y
         }
-        doc.preview(move(g.base, g.ids, dx, dy))
+        const moved = move(g.base, g.ids, dx, dy)
+        doc.preview(moved)
+        frameHint = dropFrame(moved, g.ids)
         return
       }
       case 'resize':
@@ -541,7 +668,7 @@
           b = { x: p[0] < g.start[0] ? g.start[0] - side : g.start[0], y: p[1] < g.start[1] ? g.start[1] - side : g.start[1], w: side, h: side }
         }
         const el = find(scene, g.id)
-        if (el && isShape(el)) doc.preview(add(g.before, { ...el, ...b }))
+        if (el && (isShape(el) || isFrame(el))) doc.preview(add(g.before, { ...el, ...b }))
         return
       }
       case 'line': {
@@ -572,10 +699,29 @@
       case 'marquee': {
         const box = boxFrom(g.start, p)
         marquee = box
-        selected = new Set([...g.base, ...elementsIn(scene, box)])
+        // Whole groups only, and nothing locked.
+        const byId = new Map(scene.elements.map((x) => [x.id, x]))
+        const inside = new Set(elementsIn(scene, box).filter((id) => !byId.get(id)!.locked))
+        const picked = [...inside].flatMap((id) => {
+          const el = byId.get(id)!
+          if (!el.groups) return [id]
+          const u = unit(el)
+          return u.every((x) => inside.has(x)) ? u : []
+        })
+        selected = new Set([...g.base, ...picked])
         return
       }
     }
+  }
+
+  /** The frame the moved elements would join if dropped now (one they are not in yet). */
+  function dropFrame(moved: Scene, ids: ReadonlySet<string>): string | null {
+    const after = settle(moved, ids)
+    for (const id of outermost(moved, ids)) {
+      const f = find(after, id)?.frame
+      if (f && f !== find(moved, id)?.frame) return f
+    }
+    return null
   }
 
   function resizeTo(g: Extract<Gesture, { kind: 'resize' }>, p: Pt, shift: boolean) {
@@ -605,31 +751,45 @@
     gesture = null
     marquee = null
     bindHint = null
+    frameHint = null
     panning = false
     switch (g.kind) {
       case 'move':
-        if (g.moved) doc.commit(scene, g.before)
+        // Dropped into a frame, they join it; dragged out, they leave it.
+        if (g.moved) doc.commit(settle(scene, g.ids), g.before)
         else if (g.next) {
           // Wait a moment: a double-click edits the text instead.
           const next = g.next
           clearTimeout(cycleTimer)
-          cycleTimer = setTimeout(() => (selected = new Set([next])), 250)
+          cycleTimer = setTimeout(() => (selected = new Set(next)), 250)
         }
         return
-      case 'resize':
+      case 'resize': {
+        const one = g.ids.size === 1 ? find(scene, [...g.ids][0]!) : undefined
+        // A frame takes in what lies wholly in it now and lets go of what is outside.
+        doc.commit(one && isFrame(one) ? enclose(scene, one.id) : settle(scene, g.ids), g.before)
+        return
+      }
       case 'end':
-        doc.commit(scene, g.before)
+        doc.commit(settle(scene, [g.el.id]), g.before)
         return
       case 'shape': {
         let el = find(scene, g.id)
-        if (!el || !isShape(el)) return
+        if (!el || !(isShape(el) || isFrame(el))) return
         if (el.w * zoom < 6 && el.h * zoom < 6) {
-          // A click: a shape of the usual size there.
-          el = { ...el, x: g.start[0] - 60, y: g.start[1] - 40, w: 120, h: 80 }
+          // A click: a shape (or frame) of the usual size there.
+          const [w, h] = isFrame(el) ? [320, 200] : [120, 80]
+          el = { ...el, x: g.start[0] - w / 2, y: g.start[1] - h / 2, w, h }
         }
-        doc.commit(add(g.before, el), g.before)
         selected = new Set([el.id])
         tool = 'select'
+        if (isFrame(el)) {
+          // What lies wholly in it joins it; then its title is written.
+          doc.commit(enclose(add(g.before, el), el.id), g.before)
+          startEditing(el.id)
+          return
+        }
+        doc.commit(settle(add(g.before, el), [el.id]), g.before)
         return
       }
       case 'line': {
@@ -638,7 +798,7 @@
           doc.preview(g.before)
           return
         }
-        doc.commit(scene, g.before)
+        doc.commit(settle(scene, [g.el.id]), g.before)
         selected = new Set([g.el.id])
         tool = 'select'
         return
@@ -646,7 +806,7 @@
       case 'pen': {
         const el = find(scene, g.id)
         if (el?.type !== 'pen') return
-        doc.commit(add(g.before, { ...el, points: simplify(g.points, 0.6 / zoom) }), g.before)
+        doc.commit(settle(add(g.before, { ...el, points: simplify(g.points, 0.6 / zoom) }), [el.id]), g.before)
         return
       }
     }
@@ -661,8 +821,66 @@
     const p = toScene(e.clientX, e.clientY)
     // Inside an empty shape too: its label.
     const hit = hitTest(scene, p, 6 / zoom, measure) ?? shapeAt(scene, p)
+    // Into a group: what lies in it is picked, one level deeper.
+    const inner = hit ? groupAt(hit, scope) : null
+    if (hit && inner) {
+      scope = inner
+      selected = new Set(unit(hit))
+      return
+    }
     if (hit && hasText(hit)) startEditing(hit.id)
     else if (!hit) createText(p)
+  }
+
+  /** Leaves the entered group: the group itself is selected, inside the group around it (if entered). */
+  function leaveGroup() {
+    const g = scope
+    if (!g) return
+    const gs = scene.elements.find((e) => e.groups?.includes(g))?.groups ?? []
+    scope = gs[gs.indexOf(g) + 1] ?? null
+    selected = new Set(scene.elements.filter((e) => e.groups?.includes(g) && !e.locked).map((e) => e.id))
+  }
+
+  // --- Context menu on the canvas -----------------------------------------
+
+  function openMenu(e: MouseEvent) {
+    // Shift+right-click keeps the browser's own menu.
+    if (!mayEdit || e.shiftKey) return
+    e.preventDefault()
+    if (editing) finishText()
+    cancelGesture()
+    const p = toScene(e.clientX, e.clientY)
+    const top = hitAll(scene, p, 6 / zoom, measure, true)[0] ?? shapeAt(scene, p)
+    let items: MenuItem[]
+    if (top?.locked) {
+      // Locked elements are reached only here (and through "Unlock all").
+      const ids = new Set(unitOf(scene, top, scope))
+      items = [{ label: s.unlock, icon: 'unlock', action: () => unlock(ids) }]
+    } else if (top) {
+      if (scope && !top.groups?.includes(scope)) scope = null
+      const picked = unit(top)
+      if (!picked.every((id) => selected.has(id))) selected = new Set(picked)
+      items = [
+        ...(units.length >= 2 ? [{ label: s.group, icon: 'group-elements' as const, action: groupSelection }] : []),
+        ...(grouped ? [{ label: s.ungroup, icon: 'ungroup-elements' as const, action: ungroupSelection }] : []),
+        { label: s.frameSelection, icon: 'frame', action: frameSelection },
+        ...(single && isFrame(single) ? [{ label: s.removeFrame, icon: 'ungroup-elements' as const, action: removeFrame }] : []),
+        { label: s.lock, icon: 'lock', action: toggleLock },
+        { label: s.duplicate, icon: 'copy', action: duplicate, separator: true },
+        { label: s.delete, icon: 'trash', action: deleteSelection, danger: true },
+      ]
+    } else {
+      selected = new Set()
+      scope = null
+      items = [{ label: s.selectAll, icon: 'pointer', action: selectAll }]
+      if (lockedCount) items.push({ label: s.unlockAll(lockedCount), icon: 'unlock', action: unlockAll })
+    }
+    canvasMenu = { x: e.clientX, y: e.clientY, items }
+  }
+
+  function selectAll() {
+    scope = null
+    selected = new Set(scene.elements.filter((x) => !x.locked).map((x) => x.id))
   }
 
   // --- Text ---------------------------------------------------------------
@@ -703,7 +921,7 @@
       else doc.commit(remove(scene, new Set([el.id])), ed.before)
       selected = new Set()
     } else {
-      doc.commit(scene, ed.before)
+      doc.commit(settle(scene, [el.id]), ed.before)
     }
     tool = 'select'
     stage?.focus({ preventScroll: true })
@@ -724,6 +942,11 @@
       x = el.x
       y = el.y
       w = widest + el.size
+    } else if (el.type === 'frame') {
+      const area = frameTitleArea(el)
+      x = area.x
+      y = area.y
+      w = area.w
     } else if (isShape(el)) {
       const area = labelArea(el)
       w = Math.max(area.w, el.size * 2)
@@ -768,7 +991,7 @@
     const h = Math.max(16, file.h * k)
     const key = newId()
     const el = newImage(key, { x: c[0] - w / 2, y: c[1] - h / 2, w, h }, mono, style.stroke)
-    doc.commit(add({ ...scene, files: { ...scene.files, [key]: file } }, el))
+    doc.commit(settle(add({ ...scene, files: { ...scene.files, [key]: file } }, el), [el.id]))
     selected = new Set([el.id])
     tool = 'select'
   }
@@ -780,14 +1003,16 @@
     const c = toScene(r.left + r.width / 2, r.top + r.height / 2)
     const size = 64
     const el = newIcon(name, { x: c[0] - size / 2, y: c[1] - size / 2, w: size, h: size }, style)
-    doc.commit(add(scene, el))
+    doc.commit(settle(add(scene, el), [el.id]))
     selected = new Set([el.id])
     tool = 'select'
   }
 
   // --- Keyboard -----------------------------------------------------------
 
-  const TOOL_KEYS: Record<string, Tool> = { v: 'select', '1': 'select', h: 'hand', r: 'rect', o: 'ellipse', d: 'diamond', l: 'line', a: 'arrow', p: 'pen', t: 'text' }
+  const TOOL_KEYS: Record<string, Tool> = { v: 'select', '1': 'select', h: 'hand', r: 'rect', o: 'ellipse', d: 'diamond', l: 'line', a: 'arrow', p: 'pen', t: 'text', f: 'frame' }
+  /** Option or Alt with a letter (by its place on the keyboard: Option changes the character on a Mac). */
+  const ALIGN_KEYS: Record<string, AlignTo> = { KeyA: 'left', KeyH: 'center', KeyD: 'right', KeyW: 'top', KeyV: 'middle', KeyS: 'bottom' }
 
   function key(e: KeyboardEvent) {
     const target = e.target as HTMLElement | null
@@ -815,23 +1040,46 @@
     }
     if (mod && k === 'a') {
       e.preventDefault()
-      selected = new Set(scene.elements.map((x) => x.id))
+      selectAll()
       return
     }
     if (mod && k === 'c') {
       if (!selection.length) return
       e.preventDefault()
-      const files = Object.fromEntries(selection.flatMap((x) => (x.type === 'image' && scene.files[x.file] ? [[x.file, scene.files[x.file]!]] : [])))
-      clipboard = { elements: selection, files }
+      const elements = selectedWithContents()
+      const files = Object.fromEntries(elements.flatMap((x) => (x.type === 'image' && scene.files[x.file] ? [[x.file, scene.files[x.file]!]] : [])))
+      clipboard = { elements, files }
       return
     }
     if (mod && k === 'v') {
       if (!clipboard || !mayEdit) return
       e.preventDefault()
-      const made = copies(clipboard.elements, 20)
-      doc.commit(add({ ...scene, files: { ...scene.files, ...clipboard.files } }, ...made))
-      selected = new Set(made.map((x) => x.id))
+      const made = copies(clipboard.elements, 20, scene)
+      addCopies({ ...scene, files: { ...scene.files, ...clipboard.files } }, made)
       clipboard = { ...clipboard, elements: made }
+      return
+    }
+    if (mod && e.altKey && e.code === 'KeyG') {
+      e.preventDefault()
+      frameSelection()
+      return
+    }
+    if (mod && k === 'g') {
+      if (e.shiftKey) {
+        // Without a group to end, the app's own shortcut (the graph) goes ahead.
+        if (!mayEdit || !grouped) return
+        e.stopPropagation()
+        e.preventDefault()
+        ungroupSelection()
+        return
+      }
+      e.preventDefault()
+      groupSelection()
+      return
+    }
+    if (mod && e.shiftKey && k === 'l') {
+      e.preventDefault()
+      toggleLock()
       return
     }
     if (mod && k === 'd') {
@@ -845,11 +1093,21 @@
       return
     }
     if (mod) return
+    if (e.altKey && mayEdit && (ALIGN_KEYS[e.code] || e.code === 'KeyH' || e.code === 'KeyV')) {
+      e.preventDefault()
+      if (e.shiftKey) {
+        if (e.code === 'KeyH' || e.code === 'KeyV') distributeAlong(e.code === 'KeyH' ? 'x' : 'y')
+      } else {
+        alignTo(ALIGN_KEYS[e.code]!)
+      }
+      return
+    }
     if (e.key === 'Escape') {
       if (embedOpen) embedOpen = false
       else if (gesture) cancelGesture()
       else if (iconsOpen) iconsOpen = false
       else if (tool !== 'select') tool = 'select'
+      else if (scope) leaveGroup()
       else selected = new Set()
       return
     }
@@ -863,7 +1121,8 @@
       const step = e.shiftKey ? 10 : 1
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-      doc.commit(move(scene, selected, dx, dy))
+      const ids = new Set(selection.filter((x) => !x.locked).map((x) => x.id))
+      if (ids.size) doc.commit(settle(move(scene, ids, dx, dy), ids))
       return
     }
     if (e.key === 'Enter' && single && hasText(single)) {
@@ -891,11 +1150,25 @@
 
   const hs = $derived(HANDLE / zoom)
   const hintBox = $derived.by(() => {
-    const el = bindHint ? find(scene, bindHint) : undefined
+    const id = bindHint ?? frameHint
+    const el = id ? find(scene, id) : undefined
     return el && isBox(el) ? grow(bounds(el, scene), 4) : null
   })
-  const outlines = $derived(selection.length > 1 ? selection.map((x) => grow(bounds(x, scene), 3)) : [])
-  const frameBox = $derived(frame ? grow(frame, single && isLinear(single) ? 0 : 3 / zoom) : null)
+  /** Each group or element of a selection of several; the members of a single group. */
+  const outlines = $derived(
+    units.length > 1
+      ? units.map((u) => grow(sceneBounds(scene, new Set(u))!, 3))
+      : selection.length > 1
+        ? selection.map((x) => grow(bounds(x, scene), 3))
+        : [],
+  )
+  /** The entered group. */
+  const scopeBox = $derived.by(() => {
+    const g = scope
+    const b = g ? sceneBounds(scene, new Set(scene.elements.filter((e) => e.groups?.includes(g)).map((e) => e.id))) : null
+    return b ? grow(b, 8) : null
+  })
+  const frameBox = $derived(selBox ? grow(selBox, single && isLinear(single) ? 0 : 3 / zoom) : null)
   const lineEnds = $derived.by((): Pt[] => {
     if (!mayEdit || !single || !isLinear(single)) return []
     const pts = route(single, scene)
@@ -912,6 +1185,7 @@
     { id: 'arrow', icon: 'arrow', label: s.tool.arrow },
     { id: 'pen', icon: 'pencil', label: s.tool.pen },
     { id: 'text', icon: 'text', label: s.tool.text },
+    { id: 'frame', icon: 'frame', label: s.tool.frame },
   ]
 
   const saveText = $derived(
@@ -1106,10 +1380,14 @@
             cancelGesture()
           }}
           ondblclick={dblclick}
+          oncontextmenu={openMenu}
         >
           <g transform="translate({pan.x} {pan.y}) scale({zoom})">
             <g bind:this={layerEl}></g>
             <g class="overlay">
+              {#if scopeBox}
+                <rect class="scope" x={scopeBox.x} y={scopeBox.y} width={scopeBox.w} height={scopeBox.h} rx={6 / zoom} vector-effect="non-scaling-stroke" />
+              {/if}
               {#if hintBox}
                 <rect class="hint" x={hintBox.x} y={hintBox.y} width={hintBox.w} height={hintBox.h} rx={6 / zoom} vector-effect="non-scaling-stroke" />
               {/if}
@@ -1119,7 +1397,7 @@
               {#if frameBox && !(single && isLinear(single)) && !editing}
                 <rect class="frame" x={frameBox.x} y={frameBox.y} width={frameBox.w} height={frameBox.h} vector-effect="non-scaling-stroke" />
                 {#each handles as h (h)}
-                  {@const hp = handlePoint(frame!, h)}
+                  {@const hp = handlePoint(selBox!, h)}
                   <rect class="handle h-{h}" x={hp[0] - hs / 2} y={hp[1] - hs / 2} width={hs} height={hs} rx={2 / zoom} vector-effect="non-scaling-stroke" />
                 {/each}
               {/if}
@@ -1165,17 +1443,33 @@
           hasSelection={selection.length > 0}
           sketchy={scene.sketchy}
           {grid}
+          units={units.length}
+          {grouped}
+          locked={selection.length > 0 && selection.every((e) => e.locked)}
+          {lockedCount}
+          frame={single !== null && isFrame(single)}
           onstyle={setStyle}
           onorder={setOrder}
           onduplicate={duplicate}
           ondelete={deleteSelection}
           onsketchy={setSketchy}
           ongrid={setGrid}
+          onalign={alignTo}
+          ondistribute={distributeAlong}
+          ongroup={groupSelection}
+          onungroup={ungroupSelection}
+          onlock={toggleLock}
+          onunlockall={unlockAll}
+          onframe={frameSelection}
+          onremoveframe={removeFrame}
         />
       {/if}
     </div>
     {#if downloadMenu}
       <ContextMenu x={downloadMenu.x} y={downloadMenu.y} items={downloadMenu.items} onclose={() => (downloadMenu = null)} />
+    {/if}
+    {#if canvasMenu}
+      <ContextMenu x={canvasMenu.x} y={canvasMenu.y} items={canvasMenu.items} onclose={() => (canvasMenu = null)} />
     {/if}
   </section>
 {/if}
@@ -1385,7 +1679,8 @@
   .tool-cloud .canvas,
   .tool-line .canvas,
   .tool-arrow .canvas,
-  .tool-pen .canvas {
+  .tool-pen .canvas,
+  .tool-frame .canvas {
     cursor: crosshair;
   }
   .tool-text .canvas {
@@ -1438,6 +1733,10 @@
   .overlay .hint {
     stroke: var(--accent-2);
     stroke-width: 2;
+  }
+  .overlay .scope {
+    stroke-dasharray: 6 4;
+    stroke-opacity: 0.6;
   }
   .overlay .marquee {
     fill: var(--accent-soft);

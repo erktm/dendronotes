@@ -17,6 +17,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 export const modKey = isMac ? '⌘' : 'Ctrl+'
 /** Modifier plus Shift, e.g. ⌘⇧F or Ctrl+Shift+F. */
 export const modShiftKey = isMac ? '⌘⇧' : 'Ctrl+Shift+'
+/** Option or Alt, e.g. ⌥A or Alt+A. */
+export const altKey = isMac ? '⌥' : 'Alt+'
+/** Option or Alt plus Shift, e.g. ⌥⇧H or Alt+Shift+H. */
+export const altShiftKey = isMac ? '⌥⇧' : 'Alt+Shift+'
+/** Modifier plus Option or Alt, e.g. ⌘⌥G or Ctrl+Alt+G. */
+export const modAltKey = isMac ? '⌘⌥' : 'Ctrl+Alt+'
 
 export const strings = {
   app: {
@@ -955,6 +961,7 @@ export const strings = {
           'Pick a shape on the left (`R`, `O`, `D`, or more shapes below the diamond) and drag on the canvas.',
           'Draw an arrow (`A`) from one shape to another: it sticks to both and follows them when they move.',
           'Double-click a shape to write in it. Press `I` for icons, including the packs of your soma.',
+          'Draw a frame (`F`) around a part of the diagram and name it: what lies in it moves along. Select several elements to align them, or press `⌘G` to group them.',
           'Use “Embed in a note” to show the drawing inside a note.',
         ],
       },
@@ -1160,6 +1167,7 @@ export const strings = {
       arrow: 'Arrow (A)',
       pen: 'Pen (P)',
       text: 'Text (T)',
+      frame: 'Frame (F)',
       icons: 'Icons (I)',
     },
     undo: `Undo (${modKey}Z)`,
@@ -1199,6 +1207,25 @@ export const strings = {
     toBack: `Send to back (⇧${modKey}[)`,
     duplicate: `Duplicate (${modKey}D)`,
     delete: 'Delete (Del)',
+    arrange: 'Arrange',
+    alignTo: {
+      left: `Align left edges (${altKey}A)`,
+      center: `Align centers (${altKey}H)`,
+      right: `Align right edges (${altKey}D)`,
+      top: `Align top edges (${altKey}W)`,
+      middle: `Align middles (${altKey}V)`,
+      bottom: `Align bottom edges (${altKey}S)`,
+    } as Record<string, string>,
+    distributeX: `Distribute horizontally (${altShiftKey}H)`,
+    distributeY: `Distribute vertically (${altShiftKey}V)`,
+    group: `Group (${modKey}G)`,
+    ungroup: `Ungroup (${modShiftKey}G)`,
+    lock: `Lock (${modShiftKey}L)`,
+    unlock: `Unlock (${modShiftKey}L)`,
+    unlockAll: (n: number) => `Unlock all (${n})`,
+    frameSelection: `Put in a frame (${modAltKey}G)`,
+    removeFrame: 'Remove frame, keep contents',
+    selectAll: `Select all (${modKey}A)`,
     drawingOptions: 'Drawing',
     sketchy: 'Sketchy strokes',
     grid: 'Grid (G)',
