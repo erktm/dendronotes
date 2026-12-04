@@ -203,6 +203,12 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   load on demand.
 - **Synapse rules exist twice** (TypeScript for the editor, Go for backlinks, search and the
   graph) and share a test catalog, as do attachment references and the drawing file format.
+- **Unlinked mentions** come from the server: the full-text index finds notes containing a
+  note's title or aliases as a phrase, `mdparse.FindMentions` keeps whole words outside code,
+  synapses and links (found with the same expressions as synapses), and notes among the
+  backlinks are left out. Linking one is a write like a restore: pending edits are saved first,
+  the line is compared with the one the client saw, the file is written with its ETag, and the
+  history and the index follow.
 - All texts are in `web/src/lib/strings.ts` (English); colors come only from design tokens, with
   eight palettes in light and dark.
 

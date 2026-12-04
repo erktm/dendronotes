@@ -430,3 +430,36 @@ func (ix *Index) Tasks(ctx context.Context) (tasks []Task, complete bool, err er
 	}
 	return out, true, nil
 }
+
+// MentionCandidates calls fn, in path order, with every note whose text may
+// mention one of names, and its indexed content. The full-text index finds
+// each name as a phrase, ignoring case, diacritics and punctuation, so the
+// caller still checks the text (mdparse.FindMentions). fn returns false to
+// stop.
+func (ix *Index) MentionCandidates(ctx context.Context, names []string, fn func(path, content string) bool) error {
+	var phrases []string
+	for _, n := range names {
+		if hasWordChar(n) {
+			phrases = append(phrases, `"`+strings.ReplaceAll(n, `"`, `""`)+`"`)
+		}
+	}
+	if len(phrases) == 0 {
+		return nil
+	}
+	rows, err := ix.db.QueryContext(ctx, `SELECT n.path, fts.body FROM fts JOIN notes n ON n.id = fts.rowid
+		WHERE fts MATCH ? ORDER BY n.path`, "{body} : ("+strings.Join(phrases, " OR ")+")")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p, body string
+		if err := rows.Scan(&p, &body); err != nil {
+			return err
+		}
+		if !fn(p, body) {
+			return nil
+		}
+	}
+	return rows.Err()
+}

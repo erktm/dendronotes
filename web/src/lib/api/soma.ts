@@ -207,7 +207,7 @@ export const purgeTrash = (path: string) => request<{ path: string }>('DELETE', 
 export const emptyTrash = () => request<{ ok: boolean }>('DELETE', `${somaBase()}/trash`)
 
 /** Why a version of a note was recorded. */
-export type VersionReason = 'edit' | 'create' | 'outside' | 'relink' | 'restore'
+export type VersionReason = 'edit' | 'create' | 'outside' | 'relink' | 'restore' | 'link'
 
 export interface Version {
   id: number
@@ -356,6 +356,36 @@ export interface Backlink {
 
 export const backlinks = (path: string, signal?: AbortSignal) =>
   request<{ backlinks: Backlink[] }>('GET', `${somaBase()}/backlinks/${encodePath(path)}`, { signal }).then((r) => r.backlinks)
+
+/** A place where a note is named as plain text without a synapse to it. */
+export interface Mention {
+  line: number
+  /** Which mention in that line, from 0. */
+  occurrence: number
+  /** The mention as written. */
+  text: string
+  /** The whole line, sent back when the mention is linked. */
+  raw: string
+  /** The line around the mention, the mention enclosed in MARK_START … MARK_END. */
+  context: string
+}
+
+export interface MentionNote {
+  path: string
+  /** A symbolic link: its mentions cannot be linked. */
+  readOnly?: boolean
+  mentions: Mention[]
+}
+
+/** Notes that mention a note (title or alias) without a synapse to it ("Unlinked mentions"). */
+export const mentions = (path: string, signal?: AbortSignal) =>
+  request<{ mentions: MentionNote[]; complete: boolean }>('GET', `${somaBase()}/mentions/${encodePath(path)}`, { signal })
+
+/** Turns one mention of target in note into a synapse (writer). */
+export const linkMention = (target: string, note: string, m: Mention) =>
+  request<NoteMeta & { synapse: string }>('POST', `${somaBase()}/mentions/${encodePath(target)}`, {
+    body: { note, line: m.line, occurrence: m.occurrence, text: m.text, raw: m.raw },
+  })
 
 export interface TagCount {
   tag: string

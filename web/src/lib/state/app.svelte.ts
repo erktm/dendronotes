@@ -699,6 +699,21 @@ class App {
     this.searchFocus++
   }
 
+  /**
+   * Turns an unlinked mention of target in note into a synapse. Returns
+   * whether the mentions should be loaded again (also after a refusal).
+   */
+  async linkMention(target: string, note: string, mention: api.Mention): Promise<boolean> {
+    if (!this.may('write')) return false
+    try {
+      await api.linkMention(target, note, mention)
+      this.toast(strings.details.mentionLinked(displayName(note)), 'info')
+    } catch (err) {
+      this.toast(errorMessage(err))
+    }
+    return true
+  }
+
   /** Opens a note and scrolls to a line (search results, backlinks). */
   async openAt(path: string, line: number): Promise<void> {
     await this.navigate(path)

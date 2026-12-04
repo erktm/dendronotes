@@ -191,6 +191,32 @@
           "line": 0
         }
       ]
+    },
+    {
+      "name": "what linking an unlinked mention writes",
+      "src": "the [[Garden plan|garden plan]], [[Projects/Garden plan]]\n| [garden plan](../Projects/Garden%20plan.md) | north |",
+      "synapses": [
+        {
+          "target": "Garden plan",
+          "alias": "garden plan",
+          "embed": false,
+          "markdown": false,
+          "line": 0
+        },
+        {
+          "target": "Projects/Garden plan",
+          "embed": false,
+          "markdown": false,
+          "line": 0
+        },
+        {
+          "target": "../Projects/Garden plan.md",
+          "alias": "garden plan",
+          "embed": false,
+          "markdown": true,
+          "line": 1
+        }
+      ]
     }
   ],
   "resolve": {

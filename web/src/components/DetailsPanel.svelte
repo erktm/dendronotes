@@ -2,7 +2,8 @@
   import type { NoteSession } from '../lib/state/note.svelte'
   import { app } from '../lib/state/app.svelte'
   import { live } from '../lib/state/live.svelte'
-  import { backlinks as fetchBacklinks, type Backlink } from '../lib/api/soma'
+  import { backlinks as fetchBacklinks, mentions as fetchMentions, type Backlink, type Mention, type MentionNote } from '../lib/api/soma'
+  import { snippetParts } from '../lib/snippet'
   import { displayName } from '../lib/paths'
   import { outline } from '../lib/outline'
   import { parseSynapses, synapseLabel } from '../lib/synapses'
@@ -53,6 +54,51 @@
   })
 
   const incomingCount = $derived(incoming?.reduce((n, b) => n + b.synapses.length, 0) ?? 0)
+
+  /** Notes naming this one as plain text without a synapse to it; null while loading. */
+  let unlinked = $state.raw<MentionNote[] | null>(null)
+  let unlinkedComplete = $state(true)
+  let unlinkedFor = ''
+  /** Bumped to load the mentions again at once (after linking one). */
+  let reloadMentions = $state(0)
+  let linking = $state(false)
+
+  $effect(() => {
+    const path = session.path
+    void live.version // a change anywhere may add or remove mentions
+    void reloadMentions
+    if (path !== unlinkedFor) unlinked = null
+    const ctrl = new AbortController()
+    const timer = setTimeout(
+      async () => {
+        try {
+          const r = await fetchMentions(path, ctrl.signal)
+          unlinked = r.mentions
+          unlinkedComplete = r.complete
+          unlinkedFor = path
+        } catch {
+          if (!ctrl.signal.aborted) unlinked = []
+        }
+      },
+      path === unlinkedFor ? 300 : 0,
+    )
+    return () => {
+      clearTimeout(timer)
+      ctrl.abort()
+    }
+  })
+
+  const unlinkedCount = $derived(unlinked?.reduce((n, m) => n + m.mentions.length, 0) ?? 0)
+
+  async function link(note: string, m: Mention) {
+    if (linking) return
+    linking = true
+    try {
+      if (await app.linkMention(session.path, note, m)) reloadMentions++
+    } finally {
+      linking = false
+    }
+  }
 </script>
 
 <aside class="panel" aria-label={strings.details.label}>
@@ -125,6 +171,53 @@
           </li>
         {/each}
       </ul>
+    {/if}
+  </section>
+
+  <section>
+    <h2>{strings.details.mentions} {#if unlinked}<span class="count">{unlinkedCount}</span>{/if}</h2>
+    {#if unlinked === null}
+      <p class="empty">{strings.details.mentionsLoading}</p>
+    {:else if unlinked.length === 0}
+      <p class="empty">{strings.details.noMentions}</p>
+    {:else}
+      <ul class="incoming">
+        {#each unlinked as n (n.path)}
+          <li>
+            <button type="button" onclick={() => void app.navigate(n.path)}>
+              <span class="dot mention" aria-hidden="true"></span>
+              <span class="label">{displayName(n.path)}</span>
+            </button>
+            <ul class="contexts">
+              {#each n.mentions as m (`${m.line}:${m.occurrence}`)}
+                <li class="mention-row">
+                  <button
+                    type="button"
+                    class="context"
+                    title={strings.details.openAt(displayName(n.path), m.line)}
+                    onclick={() => void app.openAt(n.path, m.line)}
+                  >
+                    <span>{#each snippetParts(m.context) as p, j (j)}{#if p.mark}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
+                  </button>
+                  {#if app.can.write && !n.readOnly}
+                    <button
+                      type="button"
+                      class="link"
+                      title={strings.details.linkMentionTitle(m.text, displayName(n.path))}
+                      aria-label={strings.details.linkMentionTitle(m.text, displayName(n.path))}
+                      disabled={linking}
+                      onclick={() => void link(n.path, m)}
+                    >
+                      {strings.details.linkMention}
+                    </button>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </li>
+        {/each}
+      </ul>
+      {#if !unlinkedComplete}<p class="empty">{strings.details.mentionsIncomplete}</p>{/if}
     {/if}
   </section>
 </aside>
@@ -235,6 +328,40 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
+  }
+  .dot.mention {
+    border: 1px solid var(--accent);
+    background: transparent;
+  }
+  .mention-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .mention-row .context {
+    flex: 1;
+    min-width: 0;
+  }
+  mark {
+    padding: 0 1px;
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+  .link {
+    flex: none;
+    width: auto;
+    min-height: 22px;
+    margin-top: 2px;
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    color: var(--accent-strong);
+    font-size: var(--text-xs);
+  }
+  .link:disabled {
+    cursor: default;
+    opacity: 0.6;
   }
   @media (max-width: 1100px) {
     .panel {
