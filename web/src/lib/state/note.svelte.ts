@@ -9,7 +9,14 @@ import { isNote } from '../paths'
 import { strings } from '../strings'
 import { editProperties, type PropertyEdit } from '../frontmatter'
 
-export type NoteStatus = 'loading' | 'ready' | 'missing' | 'unsupported' | 'too-large' | 'error'
+export type NoteStatus = 'loading' | 'ready' | 'missing' | 'unsupported' | 'too-large' | 'error' | 'offline'
+
+/** A note's text kept on this device (lib/offline/store.ts). */
+export interface KeptCopy {
+  content: string
+  readOnly: boolean
+  at: Date
+}
 
 export interface NoteHost {
   toast(text: string, kind?: 'error' | 'info'): void
@@ -17,6 +24,12 @@ export interface NoteHost {
   readonly canEdit: boolean
   /** The id of this tab's event stream (waits until it is connected). */
   stream(): Promise<string>
+  /** Resolves as soon as the server cannot be reached (at once if it can't now). */
+  whenOffline(): Promise<void>
+  /** Keeps the note's text on this device, for reading it offline. */
+  keep(path: string, content: string, readOnly: boolean): void
+  /** The text kept on this device, or null. */
+  kept(path: string): Promise<KeptCopy | null>
 }
 
 /** How long typing collects before it is sent. */
@@ -57,6 +70,8 @@ export class NoteSession {
   failed = $state(false)
   /** Put the cursor into the editor once loaded (e.g. for a new note). */
   autofocus = $state(false)
+  /** Shown from the copy kept on this device (offline), since when it was kept. */
+  offlineCopy = $state.raw<Date | null>(null)
 
   /** Document instance on the server; events of other instances are ignored. */
   doc = ''
@@ -89,16 +104,17 @@ export class NoteSession {
     this.host = host
   }
 
-  /** Nothing can be changed: a symbolic link, or the soma is only shared for reading. */
+  /** Nothing can be changed: a symbolic link, the soma is only shared for reading, or an offline copy. */
   get readOnly(): boolean {
-    return this.fileReadOnly || !this.host.canEdit
+    return this.fileReadOnly || !this.host.canEdit || this.offlineCopy !== null
   }
 
   /**
    * Why nothing can be changed. The server marks notes read-only for viewers
    * too, so the role decides first; a symbolic link otherwise.
    */
-  get readOnlyReason(): 'viewer' | 'file' | null {
+  get readOnlyReason(): 'offline' | 'viewer' | 'file' | null {
+    if (this.offlineCopy) return 'offline'
     if (!this.host.canEdit) return 'viewer'
     return this.fileReadOnly ? 'file' : null
   }
@@ -113,23 +129,58 @@ export class NoteSession {
       this.status = 'unsupported'
       return
     }
-    this.status = 'loading'
+    // A copy shown offline stays until the live document is there.
+    if (!this.offlineCopy) this.status = 'loading'
     try {
-      const stream = await this.host.stream()
+      // Without the server the copy kept on this device is shown, read-only.
+      const stream = await Promise.race([this.host.stream(), this.host.whenOffline().then(() => null)])
+      if (stream === null) {
+        await this.showKept()
+        return
+      }
       const j = await collab.join(this.path, stream)
       if (this.closed) {
         void collab.leave(this.path, stream).catch(() => {})
         return
       }
+      if (this.offlineCopy) {
+        if (this.view) this.detach(this.view)
+        this.offlineCopy = null
+        this.generation++ // a new editor for the live document
+      }
       this.accept(j, stream)
       this.status = 'ready'
+      this.host.keep(this.path, j.text, j.readOnly)
     } catch (err) {
       if (this.closed) return
-      if (err instanceof ApiError && err.status === 404) this.status = 'missing'
+      if (err instanceof ApiError && err.status === 0) await this.showKept()
+      else if (err instanceof ApiError && err.status === 404) this.status = 'missing'
       else if (err instanceof ApiError && err.code === 'not_a_note') this.status = 'unsupported'
       else if (err instanceof ApiError && err.code === 'too_large') this.status = 'too-large'
       else this.status = 'error'
     }
+  }
+
+  /** Shows the copy kept on this device; without one the note can't be shown offline. */
+  private async showKept(): Promise<void> {
+    if (this.offlineCopy) return // shown already
+    const kept = await this.host.kept(this.path)
+    if (this.closed) return
+    if (!kept) {
+      this.status = 'offline'
+      return
+    }
+    this.offlineCopy = kept.at
+    this.doc = ''
+    this.startVersion = 0
+    this.synced = 0
+    this.savedVersion = 0
+    this.pending = 0
+    this.content = kept.content
+    this.base = Text.of(kept.content.split('\n'))
+    this.fileReadOnly = kept.readOnly
+    this.peers = []
+    this.status = 'ready'
   }
 
   private accept(j: collab.Joined, stream: string): void {
@@ -199,7 +250,7 @@ export class NoteSession {
     clearTimeout(this.presenceTimer)
     this.presenceTimer = setTimeout(() => {
       const v = this.view
-      if (!v || this.closed || this.status !== 'ready') return
+      if (!v || this.closed || this.status !== 'ready' || this.offlineCopy) return
       const { anchor, head } = v.state.selection.main
       collab.presence(this.path, this.stream, this.doc, v.hasFocus ? { anchor, head } : null).catch(() => {})
     }, PRESENCE_DELAY)
@@ -332,7 +383,7 @@ export class NoteSession {
     this.pulling ??= (async () => {
       try {
         const view = this.view
-        if (!view || this.closed || this.status !== 'ready') return
+        if (!view || this.closed || this.status !== 'ready' || this.offlineCopy) return
         const from = getSyncedVersion(view.state)
         const r = await collab.pull(this.path, this.doc, from)
         if (this.view !== view || getSyncedVersion(view.state) !== from) return
@@ -354,7 +405,7 @@ export class NoteSession {
   rejoin(): Promise<void> {
     this.rejoining ??= (async () => {
       try {
-        if (this.closed || this.status !== 'ready') return
+        if (this.closed || this.status !== 'ready' || this.offlineCopy) return
         const stream = await this.host.stream()
         const view = this.view
         const mine = view ? view.state.doc.toString() : this.content
@@ -394,6 +445,8 @@ export class NoteSession {
     if (e.doc !== this.doc) return
     this.savedVersion = Math.max(this.savedVersion, e.version)
     this.failed = false
+    // The text the server confirmed, kept for reading offline.
+    this.host.keep(this.path, this.base.toString(), this.fileReadOnly)
   }
 
   /** Something happened to the note; returns the new path after a rename. */
@@ -440,7 +493,7 @@ export class NoteSession {
   /** After reconnecting: join again with the new stream. */
   async revalidate(): Promise<void> {
     if (this.closed) return
-    if (this.status === 'missing' || this.status === 'error') await this.load()
+    if (this.status === 'missing' || this.status === 'error' || this.status === 'offline' || this.offlineCopy) await this.load()
     else if (this.status === 'ready') await this.rejoin()
   }
 }

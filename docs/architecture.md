@@ -214,6 +214,12 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   history and the index follow.
 - All texts are in `web/src/lib/strings.ts` (English); colors come only from design tokens, with
   eight palettes in light and dark.
+- **Offline** comes from a service worker (`web/src/sw.ts`, built as `sw.js` with the list of
+  hashed assets). It keeps the app shell, and the answers of the account (`/api/auth/me`, the
+  somas, trees, notes and files fetched lately) in one cache that belongs to that account: it
+  answers from there only when the network fails, marks such answers, and empties the cache on
+  sign-out, a `401` or another account. Quick capture is a share target in the manifest
+  (`/share`) and the append route; captures made offline wait in `localStorage` per account.
 
 ## Security
 

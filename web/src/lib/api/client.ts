@@ -1,3 +1,6 @@
+import { OFFLINE_HEADER } from '../offline/cache'
+import { connectivity } from '../state/connectivity.svelte'
+
 /** An error answer from the API (or a network failure with status 0). */
 export class ApiError extends Error {
   readonly status: number
@@ -46,8 +49,11 @@ export async function request<T>(method: string, url: string, opts: RequestOptio
     res = await fetch(url, { method, headers, body, credentials: 'same-origin', cache: 'no-store', signal: opts.signal })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
+    connectivity.reached(false)
     throw new ApiError(0, 'network')
   }
+  // The service worker answered with what it kept: the server is out of reach.
+  connectivity.reached(!res.headers.has(OFFLINE_HEADER))
 
   const text = await res.text()
   let data: unknown

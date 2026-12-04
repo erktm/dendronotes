@@ -34,6 +34,7 @@ func init() {
 // assets serves the built frontend from the embedded file system.
 //
 //   - /assets/*   → content-hashed files, cacheable for a year; missing → 404
+//   - /sw.js      → the service worker, always checked for a new version
 //   - /<file>     → files in the root directory (favicon …), except dotfiles
 //   - everything else → index.html (SPA routing) with a fresh CSP nonce
 type assets struct {
@@ -68,6 +69,11 @@ func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == "" || p == "index.html":
 		a.serveIndex(w, r)
+	case p == "sw.js":
+		// Browsers check the worker for updates; it must never come from a cache.
+		if !a.serveFile(w, r, p, "no-cache") {
+			http.NotFound(w, r)
+		}
 	case strings.HasPrefix(p, "assets/"):
 		if !a.serveFile(w, r, p, "public, max-age=31536000, immutable") {
 			http.NotFound(w, r)

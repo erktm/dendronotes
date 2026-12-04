@@ -125,6 +125,10 @@ export const saveNote = (path: string, content: string, etag: string) =>
 
 export const createNote = (path: string, content = '') => request<NoteMeta>('POST', file(path), { body: { content } })
 
+/** Adds a capture to the end of a note in any soma (quick capture); the note is created when missing. */
+export const append = (soma: string, path: string, capture: { title: string; text: string; url: string; time: string }) =>
+  request<{ path: string; created: boolean }>('POST', `/api/somas/${encodeURIComponent(soma)}/append/${encodePath(path)}`, { body: capture })
+
 export const createFolder = (path: string) => request<Entry>('POST', `${somaBase()}/folders/${encodePath(path)}`, { body: {} })
 
 export interface MoveResult {

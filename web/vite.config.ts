@@ -1,7 +1,9 @@
 /// <reference types="vitest/config" />
-import { defineConfig, type Plugin } from 'vite'
+import { build, defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 // go:embed needs at least one file in dist/. Vite empties dist/ on every
 // build, so we recreate the placeholder afterwards.
@@ -13,10 +15,41 @@ const keepFile: Plugin = {
   },
 }
 
+// The service worker (src/sw.ts) is built on its own into dist/sw.js once the
+// app is built: one classic script, with the list of the build's files to
+// keep for offline use. A new build gives a new list, so browsers install the
+// new worker.
+let shellFiles: string[] = []
+const serviceWorker: Plugin = {
+  name: 'dendronotes-service-worker',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    shellFiles = Object.keys(bundle)
+      .filter((f) => f.startsWith('assets/'))
+      .sort()
+  },
+  async closeBundle() {
+    const hash = createHash('sha256').update(shellFiles.join('\n')).digest('hex').slice(0, 16)
+    await build({
+      configFile: false,
+      root: fileURLToPath(new URL('.', import.meta.url)),
+      logLevel: 'warn',
+      define: { __SHELL__: JSON.stringify(shellFiles), __BUILD__: JSON.stringify(hash) },
+      build: {
+        outDir: 'dist',
+        emptyOutDir: false,
+        copyPublicDir: false,
+        sourcemap: false,
+        lib: { entry: 'src/sw.ts', formats: ['iife'], name: 'dendronotesWorker', fileName: () => 'sw.js' },
+      },
+    })
+  },
+}
+
 const api = 'http://127.0.0.1:8080'
 
 export default defineConfig({
-  plugins: [svelte(), keepFile],
+  plugins: [svelte(), keepFile, serviceWorker],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -1038,6 +1038,73 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/somas/{soma}/append/{path}:
+    parameters:
+      - $ref: "#/components/parameters/soma"
+      - $ref: "#/components/parameters/path"
+    post:
+      summary: Add to the end of a note (quick capture)
+      description: |
+        Adds one list item with the date and time to the end of a note, for
+        example an inbox note, and creates the note when it is missing
+        (creating needs the contributor role, adding the writer role). Meant
+        for the share target of the installed app, iOS Shortcuts and scripts
+        with a write token. The item starts with the link (or the title), the
+        text follows, its further lines indented:
+
+            - 2026-12-03 14:05 [A title](<https://example.org/page>)
+              The text.
+
+        A note that is open in the editor gets the item as a change of its
+        live document; otherwise the file is written guarded by its version
+        and read again when it changed in between. The write is a version in
+        the note's history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: At least one of text, title and url is needed; together at most 256 KiB.
+              properties:
+                text: { type: string, example: "Buy seeds" }
+                title: { type: string, description: "Joined into one line." }
+                url: { type: string, description: "Left out when the text contains it already." }
+                time:
+                  type: string
+                  format: date-time
+                  description: When it was captured (RFC 3339). Its offset decides the time zone of the stamp; without it the server's clock and zone are used.
+                  example: "2026-12-03T14:05:00+01:00"
+      responses:
+        "200":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppendResult" }
+        "201":
+          description: The note was created with the item.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppendResult" }
+        "400":
+          description: "`text_required`, `invalid_time`, `invalid_path` or `bad_request`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`forbidden` (below writer, or a missing note without contributor), `read_only` (a symbolic link) or `token_not_allowed` (a read token)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: "`busy`: the note kept changing; try again."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
   /api/somas/{soma}/folders/{path}:
     parameters:
       - $ref: "#/components/parameters/soma"
@@ -2676,8 +2743,8 @@ components:
             invalid_expiry, too_many_tokens, invalid_folder, invalid_format,
             invalid_template, invalid_mention, mention_changed, cannot_link,
             task_changed, not_copied, invalid_code, challenge_expired, two_factor_on,
-            two_factor_off, no_setup, version_mismatch, invalid_update, shutting_down,
-            internal_error.
+            two_factor_off, no_setup, text_required, invalid_time, busy,
+            version_mismatch, invalid_update, shutting_down, internal_error.
     Readiness:
       type: object
       properties:
@@ -2989,6 +3056,11 @@ components:
         size: { type: integer }
         mtime: { type: integer }
         readOnly: { type: boolean }
+    AppendResult:
+      type: object
+      properties:
+        path: { type: string, example: Inbox.md }
+        created: { type: boolean, description: The note did not exist and was created. }
     NoteMeta:
       type: object
       required: [path, etag, size, mtime]

@@ -71,6 +71,7 @@ vi.mock('../api/collab', async () => {
 })
 
 const { NoteSession } = await import('./note.svelte')
+type NoteHost = import('./note.svelte').NoteHost
 
 /** Just enough of an EditorView: state, dispatch and the editor's listener. */
 class FakeView {
@@ -90,9 +91,22 @@ class FakeView {
   }
 }
 
+/** A host that is always online unless told otherwise, and keeps nothing. */
+function host(stream: string, canEdit = true, extra: Partial<NoteHost> = {}): NoteHost {
+  return {
+    toast: () => {},
+    canEdit,
+    stream: async () => stream,
+    whenOffline: () => new Promise<void>(() => {}),
+    keep: () => {},
+    kept: async () => null,
+    ...extra,
+  }
+}
+
 async function open(stream: string) {
-  const host = { toast: () => {}, canEdit: true, stream: async () => stream }
-  const s = new NoteSession('Shared.md', host)
+  const h = host(stream)
+  const s = new NoteSession('Shared.md', h)
   await s.load()
   const view = new FakeView(s.content, s.startVersion, s.clientID)
   const v = view as unknown as EditorView
@@ -150,10 +164,10 @@ describe('NoteSession (editing together)', () => {
 
   it('tells viewers apart from symbolic links', async () => {
     Object.assign(server, { doc: 'd1', text: 'x', version: 0, updates: [], dropEvery: 0, sent: 0 })
-    const viewer = new NoteSession('Shared.md', { toast: () => {}, canEdit: false, stream: async () => 'v' })
+    const viewer = new NoteSession('Shared.md', host('v', false))
     await viewer.load()
     expect([viewer.readOnly, viewer.readOnlyReason]).toEqual([true, 'viewer'])
-    const editor = new NoteSession('Shared.md', { toast: () => {}, canEdit: true, stream: async () => 'e' })
+    const editor = new NoteSession('Shared.md', host('e'))
     await editor.load()
     expect([editor.readOnly, editor.readOnlyReason]).toEqual([false, null])
   })
@@ -169,5 +183,35 @@ describe('NoteSession (editing together)', () => {
     expect(s.doc).toBe('d2')
     expect(s.content).toBe('one two')
     expect(s.pending).toBe(0)
+  })
+
+  it('shows the copy kept on this device while offline, then the live note', async () => {
+    Object.assign(server, { doc: 'd1', text: 'live text', version: 0, updates: [], dropEvery: 0, sent: 0 })
+    let online = false
+    const kept: string[] = []
+    const s = new NoteSession(
+      'Shared.md',
+      host('o', true, {
+        // Offline the stream never comes.
+        stream: () => new Promise((resolve) => online && resolve('o')),
+        whenOffline: () => (online ? new Promise(() => {}) : Promise.resolve()),
+        kept: async () => ({ content: 'kept text', readOnly: false, at: new Date(2026, 11, 3) }),
+        keep: (_p, content) => kept.push(content),
+      }),
+    )
+    await s.load()
+    expect([s.status, s.content, s.readOnly, s.readOnlyReason]).toEqual(['ready', 'kept text', true, 'offline'])
+    expect(s.offlineCopy).toEqual(new Date(2026, 11, 3))
+    online = true
+    await s.revalidate()
+    expect([s.status, s.content, s.readOnly, s.offlineCopy]).toEqual(['ready', 'live text', false, null])
+    expect(s.generation).toBe(1)
+    expect(kept).toEqual(['live text'])
+  })
+
+  it('says when a note is not kept on this device', async () => {
+    const s = new NoteSession('Other.md', host('n', true, { whenOffline: () => Promise.resolve(), stream: () => new Promise(() => {}) }))
+    await s.load()
+    expect(s.status).toBe('offline')
   })
 })

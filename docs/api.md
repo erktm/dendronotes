@@ -24,6 +24,7 @@ which a test keeps in sync with the server.
 | `GET /api/somas/{soma}/notes/{path}`    | Read a note (with `ETag`)                            |
 | `PUT /api/somas/{soma}/notes/{path}`    | Save a note; requires `If-Match`, `412` on conflict  |
 | `POST /api/somas/{soma}/notes/{path}`   | Create a note                                        |
+| `POST /api/somas/{soma}/append/{path}`  | Quick capture: add an entry with date and time to the end of a note, which is created when missing (see below) |
 | `POST /api/somas/{soma}/folders/{path}` | Create a folder                                      |
 | `POST /api/somas/{soma}/move`           | Rename or move: `{"from": …, "to": …, "updateSynapses": true}` |
 | `POST /api/somas/{soma}/copy`           | Copy into a folder of a soma where you are a contributor: `{"from": …, "soma": …, "to": …}` |
@@ -62,3 +63,60 @@ answer `403 token_not_allowed`. A token is shown once; only its hash is stored.
 ```bash
 curl -H "Authorization: Bearer dn_…" https://notes.example.org/api/somas
 ```
+
+## Quick capture
+
+`POST /api/somas/{soma}/append/{path}` adds one list entry to the end of a note: the date and
+time, then the title as a link to the URL, then the text with every further line indented.
+At least one of `text`, `title` and `url` is needed; together they may be up to 256 KB.
+
+```json
+{"text": "Read this later", "title": "Soil guide", "url": "https://example.org/soil", "time": "2026-12-04T14:56:00+01:00"}
+```
+
+```markdown
+- 2026-12-04 14:56 [Soil guide](<https://example.org/soil>)
+  Read this later
+```
+
+`time` (RFC 3339) is when it was captured; its offset decides the time zone of the stamp.
+Without it the server's clock and time zone are used. Adding to an existing note needs the role
+*Can write* and answers `200`; a missing note is created (with its folders), which needs *Can
+add* and answers `201`. Both answer `{"path": …, "created": …}`. Someone who has the note open
+gets the entry as a live change; the history records it like any save. Errors: `400
+text_required` or `invalid_time`, `403 forbidden` (creating without *Can add*), `415` for a
+path that is not a note, `409 busy` when the note kept changing during five attempts. A
+"Read and write" API token may use it.
+
+```bash
+curl -H "Authorization: Bearer dn_…" -H "Content-Type: application/json" \
+  -d '{"text": "Buy carrot seeds"}' \
+  https://notes.example.org/api/somas/SOMA_ID/append/Inbox.md
+```
+
+The soma's id is in the address bar of the app: `/s/SOMA_ID/…`. Paths are URL-encoded per
+segment, for example `Capture/My%20inbox.md`.
+
+### A shortcut for iPhone and iPad
+
+Safari does not offer installed web apps in its share menu, so on iOS and iPadOS a shortcut
+sends what you share to the inbox:
+
+1. Create a token: profile → *API tokens*, permission "Read and write". Copy it; it is shown
+   once.
+2. In the Shortcuts app create a shortcut named, say, *To dendronotes*. Under its details (ⓘ)
+   turn on *Show in Share Sheet*.
+3. At the top set the input: *Receive* **Text** and **URLs** from the *Share Sheet*; *If
+   there's no input*: **Ask For** Text (so the shortcut also works from the home screen).
+4. Add *Format Date*: date *Current Date*, format **ISO 8601**, with time.
+5. Add *Get Contents of URL*:
+   - URL: `https://notes.example.org/api/somas/SOMA_ID/append/Inbox.md`
+   - Method: **POST**
+   - Headers: `Authorization` with the value `Bearer dn_…` (your token)
+   - Request Body: **JSON**, with the text fields `text` set to *Shortcut Input* and `time` set
+     to *Formatted Date*
+6. Optionally add *Show Notification* with "Added to the inbox".
+
+Share a page from Safari or text from any app and pick *To dendronotes*: the entry appears in
+the note with the link or the text. The token reads and changes notes and files but manages
+nothing; revoke it in the profile if the device gets lost.

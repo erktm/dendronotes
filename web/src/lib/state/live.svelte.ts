@@ -1,5 +1,6 @@
 import type { Change } from '../api/soma'
 import { somaBase } from '../api/base'
+import { connectivity } from './connectivity.svelte'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -158,6 +159,7 @@ class Live {
         this.retry = setTimeout(() => this.connect(), RETRY_MS)
       } else {
         this.state = 'connecting' // the browser reconnects by itself
+        connectivity.reached(false)
       }
     }
   }
@@ -180,6 +182,7 @@ class Live {
         } catch {
           if (ctrl.signal.aborted) return
           this.state = 'connecting'
+          connectivity.reached(false)
           await sleep(RETRY_MS, ctrl.signal)
           continue
         }
@@ -225,6 +228,7 @@ class Live {
         const stream = typeof obj.stream === 'string' ? obj.stream : ''
         this.stream = stream
         this.state = 'live'
+        connectivity.reached(true)
         this.version++
         const waiting = this.waiters
         this.waiters = []

@@ -302,6 +302,41 @@ Uploads are limited to images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG), PDF, 
 WAV, Ogg, FLAC, M4A), video (MP4, WebM, MOV), text (Markdown, TXT, CSV, JSON) and zip files,
 up to `DENDRONOTES_MAX_UPLOAD_MB`. The content must match the extension.
 
+## Quick capture and offline reading
+
+dendronotes can be installed as an app: *Install app* in Chrome or Edge (on Android also *Add
+to Home screen*), *Share → Add to Home Screen* in Safari on iPhone and iPad. It then opens in a
+window of its own.
+
+- **Sharing into the inbox** (Android). Once installed, dendronotes appears in the share menu
+  of other apps. What you share (text, a link, a page title) is added to the end of the inbox
+  note as one list entry with the date and time of the phone, and the note opens:
+
+  ```markdown
+  - 2026-12-04 14:56 [Soil guide](<https://example.org/soil>)
+    Read this later
+  ```
+
+  Safari does not offer installed web apps in its share menu; on iPhone and iPad a shortcut
+  does the same (see [the API](api.md#quick-capture)).
+- **The inbox** (settings → *Quick capture*): a soma (by default the soma used last) and a note
+  in it (by default `Inbox.md`; a path such as `Capture/Inbox.md` works too). The note is
+  created when it does not exist, which needs the role *Can add*; adding to an existing note
+  needs *Can write*. Someone who has the note open sees the entry at once, and the history
+  keeps it like any other change.
+- **Reading offline.** The app and the notes opened lately on this device stay readable
+  without a connection: the last 200 notes, with pictures, drawings and attachments up to
+  10 MB each and 100 MB together. Without a connection a bar at the top of the app says so. A
+  kept note shows when it was kept and opens for reading only; a note not opened lately says
+  that it is not available offline. A note that was open when the connection went away stays
+  editable, and its changes wait in the tab (see *Saving*).
+- **Capturing offline.** What you share without a connection waits on the device and is added
+  as soon as the connection is back, with the time you shared it.
+- **Privacy.** The kept copies live only in this browser and belong to the account signed in.
+  Signing out, a session that ends and another account signing in remove them; captures still
+  waiting are sent first or dropped. Nothing is fetched from other servers. Reading offline
+  needs HTTPS (or `localhost`), as browsers allow service workers only there.
+
 ## Accounts, somas and administration
 
 - **Somas.** Every account has its own somas; new accounts start with an empty one called

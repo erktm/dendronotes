@@ -259,6 +259,7 @@
   const save = $derived.by(() => {
     const n = app.note
     if (!n || n.status !== 'ready') return null
+    if (n.offlineCopy) return { kind: 'warn', label: strings.saveState.offlineCopy }
     if (n.readOnly) return { kind: 'muted', label: strings.saveState.readOnly }
     if (n.failed) return { kind: 'err', label: strings.saveState.failed }
     if (n.offline && n.unsaved) return { kind: 'warn', label: strings.saveState.offline }
