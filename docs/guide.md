@@ -71,7 +71,19 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   dropped near the middle turns to face the other end, an end dropped anywhere else stays at that
   spot of the outline. Arrows can bend at right angles. Icons fill their box, and lines stick to
   what is drawn of them. Where elements lie close or on top of each other, a second click on the
-  selected one selects the next one underneath. Colors come from fixed slots that suit every
+  selected one selects the next one underneath. Several selected elements line up along their
+  left, right, top or bottom edges or their middles, and spread out with equal gaps ("Arrange"
+  in the properties, or the keys below); arrows stay on their elements. Grouped elements are
+  picked, moved and resized as one: a double-click goes into a group to pick what lies in it
+  (groups can hold groups), Escape comes back out. A locked element is passed by when clicking,
+  dragging a selection box or selecting all, so a background or a finished part stays where it
+  is; a right-click on it unlocks it, and "Unlock all" in the properties unlocks every one. A
+  **frame** (the tool below the text, or "Put in a frame" for the selection) is a container
+  with a title along its top, such as "Kubernetes cluster" or "VLAN 20": what is drawn in it or
+  dropped into it belongs to it and moves along with it, and what is dragged out leaves it.
+  Frames can lie in frames. Deleting, copying or reordering a frame takes what is in it along;
+  "Remove frame, keep contents" in the right-click menu removes only the frame. Colors come
+  from fixed slots that suit every
   palette, light and dark; strokes can be switched to a sketchy look per drawing. Changes save
   about a second after the last one ("Done" goes back to the note); if someone else saved the
   drawing meanwhile, you choose whose version stays. In a note, drawings show in place: a click
@@ -174,11 +186,14 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
 | ⌘, / Ctrl+,      | Settings                       |
 
 In the drawing editor: V select, H move the canvas (or hold Space), R rectangle, O ellipse,
-D diamond, L line, A arrow, P pen, T text, I icons, G grid; ⌘Z / ⇧⌘Z undo and redo, ⌘D
+D diamond, L line, A arrow, P pen, T text, F frame, I icons, G grid; ⌘Z / ⇧⌘Z undo and redo, ⌘D
 duplicate, ⌘C / ⌘V copy and paste (also between drawings), ⌘] / ⌘[ forward and backward
 (with ⇧ to the front or back), arrow keys nudge (with ⇧ by 10), Delete removes, Enter edits the
 text, ⇧1 fits the drawing, ⌘ + scroll or pinch zooms. Shift keeps proportions and 15° steps;
-Alt-drag moves a copy.
+Alt-drag moves a copy. ⌘G groups, ⇧⌘G ungroups, ⇧⌘L locks or unlocks, ⌘⌥G puts the selection
+in a new frame. ⌥A, ⌥H and ⌥D align left edges, centers and right edges; ⌥W, ⌥V and ⌥S top
+edges, middles and bottom edges; ⌥⇧H and ⌥⇧V distribute horizontally and vertically. On Windows
+and Linux, Ctrl takes the place of ⌘ and Alt the place of ⌥.
 
 The line at the very bottom of the app shows the version and the license and links to the
 source code on GitHub; the sign-in page shows the same without the version.
