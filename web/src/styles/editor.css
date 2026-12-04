@@ -293,6 +293,17 @@
   color: var(--code-property);
 }
 
+/* --- Properties (the front matter; the form is Properties.svelte) -------- */
+
+.cm-properties {
+  cursor: default;
+}
+.cm-line.cm-frontmatter {
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
 /* --- Note title (the file name above the text, as in Obsidian) ---------- */
 
 .note-title {
@@ -306,8 +317,16 @@
   font-family: var(--note-font);
   font-size: var(--note-size);
 }
-.note-title.in-reading + .reading {
+.note-title.in-reading + .reading,
+.reading-properties + .reading {
   padding-top: 0.55em;
+}
+.reading-properties {
+  box-sizing: border-box;
+  max-width: calc(var(--note-measure) + 96px);
+  margin: 0 auto;
+  padding: 0.55em 48px 0;
+  font-size: var(--note-size);
 }
 .note-title-text {
   display: block;

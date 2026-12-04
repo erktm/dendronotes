@@ -20,6 +20,7 @@ import { inlineTitle, setTitle as setTitleEffect, type TitleSpec } from './inlin
 import { type InsertKind, markdownInsert } from './markdownInsert'
 import { commentExtension, commentPositions, setCommentRanges, type CommentHost, type CommentRange } from './comments'
 import { SynapseSyntax } from './synapseSyntax'
+import { FrontMatterSyntax, properties, setPropertiesAdding, setPropertiesText, type PropertiesHost } from './properties'
 
 export interface EditorOptions {
   doc: string
@@ -48,6 +49,10 @@ export interface EditorOptions {
   comments: CommentHost
   /** A right-click in the text (not with Shift, which keeps the browser's menu). */
   onContextMenu?: (x: number, y: number) => void
+  /** Draws the properties form above the text (see properties.ts). */
+  properties: PropertiesHost
+  /** The front matter is shown as YAML instead of the form. */
+  propertiesText: boolean
 }
 
 export interface EditorHandle {
@@ -78,6 +83,10 @@ export interface EditorHandle {
   setTitle(spec: TitleSpec): void
   /** Puts common Markdown at the selection (the right-click menu). */
   insertMarkdown(kind: InsertKind): void
+  /** Shows the front matter as YAML (true) or as the form. */
+  setPropertiesText(on: boolean): void
+  /** Opens or closes the form for a first property (a note without front matter). */
+  setPropertiesAdding(on: boolean): void
   destroy(): void
 }
 
@@ -192,7 +201,7 @@ export function createEditor(parent: HTMLElement, o: EditorOptions): EditorHandl
     highlightSpecialChars(),
     EditorView.lineWrapping,
     // Fenced code is parsed by the language of its info string (loaded on demand).
-    markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [SynapseSyntax] }),
+    markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [FrontMatterSyntax, SynapseSyntax] }),
     syntaxHighlighting(highlighter),
     syntaxHighlighting(codeHighlighter),
     closeBrackets(),
@@ -209,6 +218,7 @@ export function createEditor(parent: HTMLElement, o: EditorOptions): EditorHandl
     EditorView.contentAttributes.of({ 'aria-label': o.label, spellcheck: 'true' }),
     placeholder(o.placeholder),
     inlineTitle(),
+    properties(o.properties, o.propertiesText),
     // Pasted or dropped files are uploaded and embedded where they land.
     EditorView.domEventHandlers({
       paste(event, view) {
@@ -262,6 +272,12 @@ export function createEditor(parent: HTMLElement, o: EditorOptions): EditorHandl
     },
     setTitle(spec) {
       view.dispatch({ effects: setTitleEffect.of(spec) })
+    },
+    setPropertiesText(on) {
+      view.dispatch({ effects: setPropertiesText.of(on) })
+    },
+    setPropertiesAdding(on) {
+      view.dispatch({ effects: setPropertiesAdding.of(on) })
     },
     async setVim(on) {
       if (on === vimOn) return

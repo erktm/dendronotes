@@ -13,6 +13,9 @@
   import { drawingTitle } from '../lib/drawing/paths'
   import { resolveFile } from '../lib/synapses'
   import { strings } from '../lib/strings'
+  import { readFrontMatter } from '../lib/frontmatter'
+  import { PropertiesModel } from '../lib/properties.svelte'
+  import Properties from './Properties.svelte'
 
   let { token }: { token: string } = $props()
   const t = strings.publicPage
@@ -24,6 +27,13 @@
 
   const name = $derived(!shared ? '' : shared.kind === 'drawing' ? drawingTitle(shared.path) : displayName(shared.path))
   const html = $derived(shared?.kind === 'note' ? renderMarkdown(shared.content ?? '', contextFor(shared)) : '')
+
+  // The properties, to read only.
+  const propsModel = new PropertiesModel({ apply: () => false })
+  propsModel.readOnly = true
+  $effect.pre(() => {
+    propsModel.fm = shared?.kind === 'note' ? readFrontMatter(shared.content ?? '') : null
+  })
 
   function contextFor(s: Shared): RenderContext {
     return {
@@ -83,6 +93,9 @@
       <p class="loading">{t.loading}</p>
     {:else if shared.kind === 'note'}
       <div class="note-title in-reading"><h1 class="note-title-text">{name}</h1></div>
+      {#if propsModel.fm}
+        <div class="reading-properties"><Properties model={propsModel} /></div>
+      {/if}
       <!-- Sanitized by DOMPurify in renderMarkdown. -->
       <article class="reading" bind:this={article}>{@html html}</article>
     {:else}

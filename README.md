@@ -21,7 +21,9 @@ Kubernetes, also in an air gap.
 - **Editor** with live preview, optional Vim key bindings and a reading view; tasks, tables,
   code with syntax highlighting, images, audio and video, embedded notes. The title above the
   text renames the note; a right-click inserts headings, lists, tasks, code and more, and a
-  Markdown cheat sheet explains the rest. Notes export as Markdown or print as PDF.
+  Markdown cheat sheet explains the rest. The front matter shows as a form of properties
+  (text, numbers, checkboxes, dates, tags and other lists), written back as plain YAML. Notes
+  export as Markdown or print as PDF.
 - **Synapses**: `[[Note]]`, `[[Note|Alias]]`, `[[Note#Heading]]` with suggestions; backlinks,
   a graph of all notes, synapses that follow renamed notes.
 - **Editing together**: everyone in a note sees the others' changes and cursors at once;

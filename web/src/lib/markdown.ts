@@ -14,6 +14,7 @@ import { isNoteTarget, splitWikiTarget, synapseLabel } from './synapses'
 import { slugger } from './outline'
 import { strings } from './strings'
 import { isDrawingPath } from './drawing/paths'
+import { frontMatterLines } from './frontmatter'
 
 export interface RenderContext {
   /** Resolves a synapse target to a soma path (null: unresolved). */
@@ -201,6 +202,23 @@ function taskPlugin(md: MarkdownItInstance): void {
   })
 }
 
+/** Front matter is not text: the reading view shows it as properties (Properties.svelte). */
+function frontMatterPlugin(md: MarkdownItInstance): void {
+  md.block.ruler.before('table', 'front_matter', (state, startLine, _endLine, silent) => {
+    if (startLine !== 0 || state.level !== 0 || state.parentType !== 'root') return false
+    const lines = frontMatterLines(state.src)
+    if (lines === 0) return false
+    if (!silent) {
+      const token = state.push('front_matter', '', 0)
+      token.hidden = true
+      token.map = [0, lines]
+    }
+    state.line = lines
+    return true
+  })
+  md.renderer.rules.front_matter = () => ''
+}
+
 function headingIdPlugin(md: MarkdownItInstance): void {
   md.core.ruler.push('heading_ids', (state: StateCore) => {
     const slug = slugger()
@@ -226,7 +244,7 @@ let md: MarkdownItInstance | null = null
 function renderer(): MarkdownItInstance {
   if (!md) {
     md = new MarkdownIt({ html: true, linkify: true, breaks: true, typographer: false })
-    md.use(synapsePlugin).use(linkPlugin).use(taskPlugin).use(headingIdPlugin).use(sourceLinePlugin)
+    md.use(frontMatterPlugin).use(synapsePlugin).use(linkPlugin).use(taskPlugin).use(headingIdPlugin).use(sourceLinePlugin)
   }
   return md
 }

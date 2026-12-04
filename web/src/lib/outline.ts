@@ -1,4 +1,5 @@
 import { maskCode } from './synapses'
+import { frontMatterLines } from './frontmatter'
 
 export interface Heading {
   level: number
@@ -26,13 +27,15 @@ export function slugger(): (text: string) => string {
   }
 }
 
-/** ATX headings (# …) of a note, ignoring code blocks. */
+/** ATX headings (# …) of a note, ignoring code blocks and the front matter. */
 export function outline(src: string): Heading[] {
   const slug = slugger()
   const out: Heading[] = []
+  const skip = frontMatterLines(src)
   maskCode(src)
     .split('\n')
     .forEach((line, i) => {
+      if (i < skip) return
       const m = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/.exec(line)
       if (m) {
         const text = m[2]!.trim()

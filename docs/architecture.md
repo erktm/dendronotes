@@ -156,6 +156,11 @@ The browser remembers the fallback for a week and polls at once.
 A note that someone has open is a live document on the server: its text, its version and the
 change sets (CodeMirror's format) that led there.
 
+The properties form above a note (its YAML front matter) is part of this too: the browser
+turns a change in the form into a text change of just that property
+(`web/src/lib/frontmatter.ts`) and applies it to the editor's document like typing, so it
+travels as an ordinary change set. The server never reads or writes properties.
+
 ```mermaid
 sequenceDiagram
   participant A as Tab A

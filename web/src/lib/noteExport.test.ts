@@ -13,4 +13,10 @@ describe('note export', () => {
     expect(markdownWithTitle('Plan', '# Plan\n\nText')).toBe('# Plan\n\nText')
     expect(markdownWithTitle('Plan', '# Other\n\nText')).toBe('# Plan\n\n# Other\n\nText')
   })
+
+  it('keeps the front matter at the very top', () => {
+    expect(markdownWithTitle('Plan', '---\ntags: [a]\n---\nText')).toBe('---\ntags: [a]\n---\n# Plan\n\nText')
+    expect(markdownWithTitle('Plan', '---\na: 1\n---')).toBe('---\na: 1\n---\n# Plan\n')
+    expect(markdownWithTitle('Plan', '---\na: 1\n---\n\n# Plan\nText')).toBe('---\na: 1\n---\n# Plan\nText')
+  })
 })
