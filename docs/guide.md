@@ -38,6 +38,18 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
 - **Tasks.** Checkboxes (`- [ ]`) can be ticked in both views; the file changes accordingly.
 - **Details panel** (on wide screens). Outline of the note, its synapses, and the
   **incoming synapses**: every note that connects here, with the line it does so in.
+- **Unlinked mentions.** Below the incoming synapses, the details panel lists the notes that
+  name this note as plain text without a synapse to it: its title, or one of the aliases in its
+  front matter (`aliases: [Beds, North bed]`). Whole words count, regardless of case; text in
+  code, in synapses and links, in HTML, in tags and in a note's front matter does not. Each
+  mention shows its line; a click opens the note there. **Link** (for everyone who may change
+  notes) turns that one mention into a synapse: `[[Garden plan]]`, or `[[Garden plan|garden
+  plan]]` where the text is written differently, so the note reads as before. Where the name
+  alone would lead to another note of the same name, the folder is added
+  (`[[Projects/Garden plan]]`); in a table row, where `|` would split the cell, it becomes a
+  Markdown link. If the line has changed since the list was loaded, nothing is written and the
+  list is loaded again. The note then appears under the incoming synapses, and its history
+  keeps the change ("Mentions turned into synapses").
 - **Search** (⌘⇧F / Ctrl+Shift+F, or the magnifier in the left rail). Words match their
   beginning, `"quoted text"` an exact phrase and `#tag` a tag, including nested tags such as
   `#garden/beds`; case and accents are ignored. A result opens the note at the matching line.
