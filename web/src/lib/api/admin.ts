@@ -117,6 +117,8 @@ export const users = () => request<{ users: User[] }>('GET', '/api/admin/users')
 /** The accounts with how many API tokens each has (by id; none: missing). */
 export const usersWithTokens = () => request<{ users: User[]; tokens: Record<string, number> }>('GET', '/api/admin/users')
 export const revokeUserTokens = (id: number) => request<{ revoked: number }>('DELETE', `/api/admin/users/${id}/tokens`)
+/** Turns off an account's two-factor sign-in (lost phone and recovery codes). */
+export const disableUserTwoFactor = (id: number) => request<{ ok: boolean }>('DELETE', `/api/admin/users/${id}/two-factor`)
 export const createUser = (u: NewUser) => request<User>('POST', '/api/admin/users', { body: u })
 export const updateUser = (id: number, body: Partial<Pick<User, 'displayName' | 'email' | 'role' | 'disabled'>>) =>
   request<User>('PATCH', `/api/admin/users/${id}`, { body })

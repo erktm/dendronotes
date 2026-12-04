@@ -45,6 +45,8 @@ export interface User {
   mailComments: boolean
   /** An e-mail when a soma is shared with the account. */
   mailShares: boolean
+  /** Signing in with the password also asks for a code. */
+  twoFactor?: boolean
 }
 
 export type AvatarPattern = 'plain' | 'dendrite' | 'rings' | 'vesicles'
@@ -253,8 +255,18 @@ export const confirmSignup = (token: string) => request<Me>('POST', '/api/auth/s
 export const resetPassword = (token: string, password: string) =>
   request<{ username: string }>('POST', '/api/auth/password/reset', { body: { token, password } })
 
+/** The password was right; a code of the authenticator app comes next. */
+export interface TwoFactorChallenge {
+  twoFactor: true
+  challenge: string
+}
+
 export const login = (username: string, password: string) =>
-  request<Me>('POST', '/api/auth/login', { body: { username, password }, expect401: true })
+  request<Me | TwoFactorChallenge>('POST', '/api/auth/login', { body: { username, password }, expect401: true })
+
+/** Finishes a sign-in with a code of the app or a recovery code. */
+export const loginCode = (challenge: string, code: string) =>
+  request<Me>('POST', '/api/auth/login/code', { body: { challenge, code }, expect401: true })
 
 // --- Somas and profile -----------------------------------------------------------
 
@@ -306,6 +318,35 @@ export const uploadAvatarPhoto = (png: Blob) => request<User>('PUT', '/api/me/av
 export const removeAvatarPhoto = () => request<User>('DELETE', '/api/me/avatar/photo')
 export const changePassword = (current: string, next: string) =>
   request<{ ok: boolean }>('POST', '/api/me/password', { body: { current, new: next } })
+
+// --- Two-factor sign-in ------------------------------------------------------
+
+export interface TwoFactorState {
+  /** The account signs in with a password of its own here. */
+  available: boolean
+  on: boolean
+  since?: string
+  /** Recovery codes left unused. */
+  recoveryCodes: number
+}
+
+/** A new secret for the authenticator app, shown once. */
+export interface TwoFactorSetup {
+  /** Base32, for typing into the app. */
+  secret: string
+  uri: string
+  /** The QR code of uri: SVG path data of unit squares in a size×size view box. */
+  qr: { size: number; path: string }
+}
+
+export const twoFactor = () => request<TwoFactorState>('GET', '/api/me/two-factor')
+export const startTwoFactor = (password: string) => request<TwoFactorSetup>('POST', '/api/me/two-factor/setup', { body: { password } })
+export const enableTwoFactor = (code: string) =>
+  request<{ recoveryCodes: string[] }>('POST', '/api/me/two-factor/enable', { body: { code } })
+export const disableTwoFactor = (password: string, code: string) =>
+  request<{ ok: boolean }>('POST', '/api/me/two-factor/disable', { body: { password, code } })
+export const newRecoveryCodes = (password: string, code: string) =>
+  request<{ recoveryCodes: string[] }>('POST', '/api/me/two-factor/recovery-codes', { body: { password, code } })
 
 export const logout = () => request<{ logoutUrl?: string }>('POST', '/api/auth/logout', { expect401: true })
 

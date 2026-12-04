@@ -47,6 +47,11 @@
   --peer-7: #be185d;
   --on-peer: #ffffff;
 
+  /* QR codes stay dark on light in every palette: not every scanner reads
+     inverted codes. */
+  --qr-ink: #000000;
+  --qr-paper: #ffffff;
+
   /* Drawing colors (lib/drawing/colors.ts), the same in every palette. */
   --draw-gray: #6b7280;
   --draw-gray-fill: #e5e7eb;
