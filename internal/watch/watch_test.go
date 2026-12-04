@@ -111,6 +111,24 @@ func TestWatchesNewFolders(t *testing.T) {
 	}
 }
 
+// Folders made after the start are watched without anyone asking, also
+// several made at once (as creating a note in a new folder does).
+func TestWatchesFoldersMadeLater(t *testing.T) {
+	dir, out, _ := newWatcher(t)
+	if err := os.MkdirAll(filepath.Join(dir, "Journal", "2026"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := collect(t, out); !slices.Contains(got, "Journal") {
+		t.Fatalf("folder creation not reported: %v", got)
+	}
+	write(t, filepath.Join(dir, "Journal", "Today.md"), "x")
+	write(t, filepath.Join(dir, "Journal", "2026", "Plan.md"), "x")
+	got := collect(t, out)
+	if !slices.Contains(got, "Journal/Today.md") || !slices.Contains(got, "Journal/2026/Plan.md") {
+		t.Errorf("files in the new folders not reported: %v", got)
+	}
+}
+
 func write(t *testing.T, p, content string) {
 	t.Helper()
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
