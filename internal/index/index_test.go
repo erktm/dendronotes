@@ -387,3 +387,48 @@ func TestGraph(t *testing.T) {
 		t.Errorf("edges:\n got %v\nwant %v", g.Edges, want)
 	}
 }
+
+func TestMentionCandidates(t *testing.T) {
+	f := newFixture(t, map[string]string{
+		"Garden plan.md":  "Beds",
+		"Log.md":          "Followed the garden plan today.",
+		"Notes/Ideas.md":  "A Garden-Plan, maybe.", // the index ignores punctuation
+		"Other.md":        "The plan for the garden.",
+		"Quoted.md":       `Say "garden plan".`,
+		"Two/Lines.md":    "garden\nplan",
+		"Code.md":         "C++ is fun",
+		"Nothing here.md": "",
+	})
+	if _, err := f.ix.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	collect := func(names ...string) []string {
+		t.Helper()
+		var got []string
+		err := f.ix.MentionCandidates(context.Background(), names, func(p, content string) bool {
+			if content == "" {
+				t.Errorf("%s without content", p)
+			}
+			got = append(got, p)
+			return true
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	want := []string{"Log.md", "Notes/Ideas.md", "Quoted.md", "Two/Lines.md"} // only the text counts, not the name
+	if got := collect("Garden plan"); !slices.Equal(got, want) {
+		t.Errorf("garden plan: %q, want %q", got, want)
+	}
+	if got := collect(`Garden "plan"`, "C++"); !slices.Contains(got, "Code.md") || !slices.Contains(got, "Log.md") {
+		t.Errorf("quotes and punctuation: %q", got)
+	}
+	if got := collect("??", ""); got != nil {
+		t.Errorf("no words: %q", got)
+	}
+	n := 0
+	if err := f.ix.MentionCandidates(context.Background(), []string{"plan"}, func(string, string) bool { n++; return false }); err != nil || n != 1 {
+		t.Errorf("stopping: %d calls, %v", n, err)
+	}
+}
