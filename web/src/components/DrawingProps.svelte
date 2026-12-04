@@ -4,7 +4,7 @@
   // own options.
   import Icon from './Icon.svelte'
   import { COLORS } from '../lib/drawing/colors'
-  import { FONTS, FONT_SIZES, HEADS, STROKE_WIDTHS, type Order } from '../lib/drawing/scene'
+  import { type AlignTo, FONTS, FONT_SIZES, HEADS, STROKE_WIDTHS, type Order } from '../lib/drawing/scene'
   import type { Style, StyleKey } from '../lib/drawing/style'
   import { strings } from '../lib/strings'
 
@@ -14,12 +14,25 @@
     hasSelection,
     sketchy,
     grid,
+    units,
+    grouped,
+    locked,
+    lockedCount,
+    frame,
     onstyle,
     onorder,
     onduplicate,
     ondelete,
     onsketchy,
     ongrid,
+    onalign,
+    ondistribute,
+    ongroup,
+    onungroup,
+    onlock,
+    onunlockall,
+    onframe,
+    onremoveframe,
   }: {
     /** What the panel shows: the first selected element's look, or the next element's. */
     style: Style
@@ -28,15 +41,34 @@
     hasSelection: boolean
     sketchy: boolean
     grid: boolean
+    /** How many groups or single elements are selected. */
+    units: number
+    /** Something selected is a group. */
+    grouped: boolean
+    /** Everything selected is locked. */
+    locked: boolean
+    /** Locked elements in the drawing. */
+    lockedCount: number
+    /** A single frame is selected. */
+    frame: boolean
     onstyle: (patch: Partial<Style>) => void
     onorder: (order: Order) => void
     onduplicate: () => void
     ondelete: () => void
     onsketchy: (on: boolean) => void
     ongrid: (on: boolean) => void
+    onalign: (to: AlignTo) => void
+    ondistribute: (axis: 'x' | 'y') => void
+    ongroup: () => void
+    onungroup: () => void
+    onlock: () => void
+    onunlockall: () => void
+    onframe: () => void
+    onremoveframe: () => void
   } = $props()
 
   const s = strings.drawing
+  const ALIGNS: readonly AlignTo[] = ['left', 'center', 'right', 'top', 'middle', 'bottom']
 </script>
 
 <aside class="props" aria-label={s.properties}>
@@ -178,6 +210,29 @@
     </fieldset>
   {/if}
 
+  {#if units > 1 || grouped}
+    <fieldset>
+      <legend>{s.arrange}</legend>
+      {#if units > 1}
+        <div class="row">
+          {#each ALIGNS as a (a)}
+            <button type="button" class="opt" title={s.alignTo[a]} aria-label={s.alignTo[a]} onclick={() => onalign(a)}><Icon name="align-{a}" size={18} /></button>
+          {/each}
+        </div>
+      {/if}
+      <div class="row">
+        {#if units > 1}
+          <button type="button" class="opt" title={s.distributeX} aria-label={s.distributeX} disabled={units < 3} onclick={() => ondistribute('x')}><Icon name="distribute-x" size={18} /></button>
+          <button type="button" class="opt" title={s.distributeY} aria-label={s.distributeY} disabled={units < 3} onclick={() => ondistribute('y')}><Icon name="distribute-y" size={18} /></button>
+          <button type="button" class="opt" title={s.group} aria-label={s.group} onclick={ongroup}><Icon name="group-elements" size={18} /></button>
+        {/if}
+        {#if grouped}
+          <button type="button" class="opt" title={s.ungroup} aria-label={s.ungroup} onclick={onungroup}><Icon name="ungroup-elements" size={18} /></button>
+        {/if}
+      </div>
+    </fieldset>
+  {/if}
+
   {#if hasSelection}
     <fieldset>
       <legend>{s.layers}</legend>
@@ -189,6 +244,13 @@
       </div>
       <div class="row">
         <button type="button" class="opt" title={s.duplicate} aria-label={s.duplicate} onclick={onduplicate}><Icon name="copy" size={18} /></button>
+        <button type="button" class="opt" class:on={locked} title={locked ? s.unlock : s.lock} aria-label={s.lock} aria-pressed={locked} onclick={onlock}>
+          <Icon name={locked ? 'lock' : 'unlock'} size={18} />
+        </button>
+        <button type="button" class="opt" title={s.frameSelection} aria-label={s.frameSelection} onclick={onframe}><Icon name="frame" size={18} /></button>
+        {#if frame}
+          <button type="button" class="opt" title={s.removeFrame} aria-label={s.removeFrame} onclick={onremoveframe}><Icon name="ungroup-elements" size={18} /></button>
+        {/if}
         <button type="button" class="opt danger" title={s.delete} aria-label={s.delete} onclick={ondelete}><Icon name="trash" size={18} /></button>
       </div>
     </fieldset>
@@ -206,6 +268,14 @@
       <Icon name="grid" size={16} />
       {s.grid}
     </label>
+    {#if lockedCount > 0 && !hasSelection}
+      <div class="row">
+        <button type="button" class="opt wide" onclick={onunlockall}>
+          <Icon name="unlock" size={18} />
+          {s.unlockAll(lockedCount)}
+        </button>
+      </div>
+    {/if}
   </fieldset>
 </aside>
 
@@ -298,8 +368,11 @@
     stroke: currentColor;
     stroke-linecap: round;
   }
-  .opt:hover {
+  .opt:hover:not(:disabled) {
     background: var(--bg-hover);
+  }
+  .opt:disabled {
+    opacity: 0.4;
   }
   .opt.on {
     border-color: var(--accent);

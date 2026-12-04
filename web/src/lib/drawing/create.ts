@@ -7,6 +7,7 @@ import { builtinIcon, iconBounds } from './icons'
 import { type Measure, textBox } from './render'
 import {
   type Binding,
+  type FrameEl,
   type IconEl,
   type ImageEl,
   type LinearEl,
@@ -73,5 +74,14 @@ export function newImage(file: string, box: Box, mono = false, stroke: Color = '
   return {
     id: newId(), type: 'image', file, mono, x: round(box.x), y: round(box.y), w: round(box.w), h: round(box.h),
     stroke, width: 1, dash: 'solid', seed: newSeed(),
+  }
+}
+
+/** A frame in box: the current line, fill and corners, its title on the left (written right after). */
+export function newFrame(box: Box, s: Style): FrameEl {
+  return {
+    id: newId(), type: 'frame', x: round(box.x), y: round(box.y), w: round(box.w), h: round(box.h),
+    stroke: s.stroke, fill: s.fill, width: s.width, dash: s.dash, seed: newSeed(), rounded: s.rounded,
+    text: '', font: s.font, size: s.size, align: 'left',
   }
 }

@@ -40,14 +40,15 @@ export type StyleKey = keyof Style
 /** The style keys that mean something for an element. */
 export function keysOf(el: Element): StyleKey[] {
   const keys: StyleKey[] = []
+  const frame = el.type === 'frame'
   if (el.type !== 'image' || el.mono) keys.push('stroke')
-  if (isShape(el)) keys.push('fill')
-  if (el.type === 'rect') keys.push('rounded')
+  if (isShape(el) || frame) keys.push('fill')
+  if (el.type === 'rect' || frame) keys.push('rounded')
   if (isShape(el) && FLIPPABLE.has(el.type)) keys.push('flip')
-  if (isShape(el) || isLinear(el) || el.type === 'pen' || el.type === 'icon') keys.push('width')
-  if (isShape(el) || isLinear(el)) keys.push('dash')
+  if (isShape(el) || isLinear(el) || el.type === 'pen' || el.type === 'icon' || frame) keys.push('width')
+  if (isShape(el) || isLinear(el) || frame) keys.push('dash')
   if (hasText(el)) keys.push('font', 'size')
-  if (isShape(el) || el.type === 'text') keys.push('align')
+  if (isShape(el) || el.type === 'text' || frame) keys.push('align')
   if (isLinear(el)) keys.push('startHead', 'endHead', 'elbow')
   return keys
 }

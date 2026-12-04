@@ -41,6 +41,10 @@ function sample(sketchy: boolean): Scene {
       ...common, ...type, id: 'rain', type: 'arrow', points: [[0, 0], [1, 1]], elbow: false, start: { id: 'sky' }, end: { id: 'tank' },
       startHead: 'none', endHead: 'arrow', stroke: 'blue', text: '',
     },
+    // A frame with a group in it, one of them locked.
+    { ...common, ...type, id: 'vlan', type: 'frame', x: 600, y: 0, w: 320, h: 200, stroke: 'blue', fill: 'blue', rounded: true, text: 'VLAN 20', align: 'left', dash: 'dashed', size: 14 },
+    { ...common, ...type, id: 'host', type: 'rect', x: 640, y: 60, w: 100, h: 60, stroke: 'ink', fill: 'none', rounded: false, flip: false, text: 'Host', frame: 'vlan', groups: ['pair'] },
+    { ...common, id: 'sw', type: 'icon', icon: 'switch', x: 800, y: 60, w: 64, h: 64, stroke: 'ink', frame: 'vlan', groups: ['pair'], locked: true },
   ]
   const s = add({ ...emptyScene(), sketchy, files: { f1: { src: PNG, w: 1, h: 1 } } }, ...els)
   return s
@@ -59,6 +63,14 @@ describe('drawing files', () => {
     // the format, write them anew with `npx vitest run -u`.
     await expect(toSVG(sample(false), approxMeasure)).toMatchFileSnapshot('../testdata/drawing.svg')
     await expect(toSVG(sample(true), approxMeasure)).toMatchFileSnapshot('../testdata/drawing-sketchy.svg')
+  })
+
+  it('keep frames, groups and locks in the scene and draw frame titles', () => {
+    const svg = toSVG(sample(false), approxMeasure)
+    expect(svg).toContain('"frame":"vlan"')
+    expect(svg).toContain('"groups":["pair"]')
+    expect(svg).toContain('"locked":true')
+    expect(svg).toMatch(/<text[^>]*font-weight="600"[^>]*><tspan[^>]*>VLAN 20<\/tspan>/)
   })
 
   it('escape text and keep pictures once', () => {

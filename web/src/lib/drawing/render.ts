@@ -19,6 +19,7 @@ import {
   type Dash,
   type Element,
   type FontFamily,
+  type FrameEl,
   type Head,
   type LinearEl,
   type Scene,
@@ -179,6 +180,25 @@ export function shapeLabel(el: ShapeEl, measure: Measure): Prim | null {
   const lines = wrap(el.text, el.font, el.size, area.w, measure)
   const height = lines.length * el.size * LINE_HEIGHT
   return textPrim(el, lines, area.x, area.w, area.y + (area.h - height) / 2, el.stroke)
+}
+
+/** Space between a frame's outline and its title. */
+export const FRAME_PAD = 10
+
+/** Where a frame's title goes: along the top, inside (its width; the lines start at y). */
+export function frameTitleArea(el: FrameEl): Box {
+  const w = Math.max(el.w - 2 * FRAME_PAD, el.size)
+  return { x: el.x + el.w / 2 - w / 2, y: el.y + FRAME_PAD * 0.6, w, h: el.size * LINE_HEIGHT }
+}
+
+/** The lines of a frame's title and the box they cover (for hits), or null without a title. */
+export function frameTitle(el: FrameEl, measure: Measure): { lines: string[]; box: Box } | null {
+  if (el.text.trim() === '') return null
+  const area = frameTitleArea(el)
+  const lines = wrap(el.text, el.font, el.size, area.w, measure)
+  const w = Math.min(area.w, Math.max(...lines.map((l) => measure(l, el.font, el.size))))
+  const x = el.align === 'left' ? area.x : el.align === 'right' ? area.x + area.w - w : area.x + area.w / 2 - w / 2
+  return { lines, box: { x, y: area.y, w, h: lines.length * el.size * LINE_HEIGHT } }
 }
 
 /** The middle of a line by length. */
@@ -344,6 +364,19 @@ function linearPrims(el: LinearEl, scene: Scene, sketchy: boolean, measure: Meas
   return out
 }
 
+/** A frame: a rectangle like a shape's, its title along the top in a heavier face. */
+function framePrims(el: FrameEl, sketchy: boolean, measure: Measure): Prim[] {
+  const out = shapePrims({ ...el, type: 'rect', flip: false, text: '' }, sketchy, measure)
+  const title = frameTitle(el, measure)
+  if (title) {
+    const area = frameTitleArea(el)
+    const text = textPrim(el, title.lines, area.x, area.w, area.y, el.stroke)
+    text.attrs['font-weight'] = '600'
+    out.push(text)
+  }
+  return out
+}
+
 function textElPrims(el: TextEl): Prim[] {
   if (el.text === '') return []
   return [textPrim(el, el.text.split('\n'), el.x, el.w, el.y, el.stroke)]
@@ -358,6 +391,8 @@ export function primitives(el: Element, scene: Scene, measure: Measure): Prim[] 
       return linearPrims(el, scene, scene.sketchy, measure)
     case 'text':
       return textElPrims(el)
+    case 'frame':
+      return framePrims(el, scene.sketchy, measure)
     case 'image':
       return [
         {
@@ -404,7 +439,7 @@ export function usedColors(scene: Scene): Set<Color> {
   const out = new Set<Color>()
   for (const e of scene.elements) {
     out.add(e.stroke)
-    if (isShape(e) && e.fill !== 'none') out.add(e.fill)
+    if ((isShape(e) || e.type === 'frame') && e.fill !== 'none') out.add(e.fill)
   }
   return out
 }

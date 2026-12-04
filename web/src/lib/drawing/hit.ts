@@ -2,25 +2,30 @@
 // stick to, and the handles of a selection.
 
 import { type Box, type Pt, contains, grow, inBox, insideOutline, outlineDist, polylineDist } from './geometry'
-import { type Measure, lineLabelBox } from './render'
-import { type BoxEl, type Element, type Scene, bindBox, bounds, isBox, isLinear, isShape, outlineOf, route } from './scene'
+import { type Measure, frameTitle, lineLabelBox } from './render'
+import { type BoxEl, type Element, type Scene, bindBox, bounds, isBox, isFrame, isLinear, isShape, outlineOf, route } from './scene'
 
-/** The topmost element at p; tol is the reach in scene units. */
+/** The topmost element at p; tol is the reach in scene units. Locked elements are passed by. */
 export function hitTest(scene: Scene, p: Pt, tol: number, measure: Measure): Element | null {
   return hitAll(scene, p, tol, measure)[0] ?? null
 }
 
-/** Every element at p, the topmost first. */
-export function hitAll(scene: Scene, p: Pt, tol: number, measure: Measure): Element[] {
+/** Every element at p, the topmost first (locked ones only with locked). */
+export function hitAll(scene: Scene, p: Pt, tol: number, measure: Measure, locked = false): Element[] {
   const out: Element[] = []
   for (let i = scene.elements.length - 1; i >= 0; i--) {
     const el = scene.elements[i]!
-    if (hits(el, scene, p, tol + el.width / 2, measure)) out.push(el)
+    if ((locked || !el.locked) && hits(el, scene, p, tol + el.width / 2, measure)) out.push(el)
   }
   return out
 }
 
 function hits(el: Element, scene: Scene, p: Pt, tol: number, measure: Measure): boolean {
+  if (isFrame(el)) {
+    // At its outline and title only, so what lies in it stays reachable and a marquee starts inside.
+    const title = frameTitle(el, measure)
+    return outlineDist(p, el, 'rect') <= tol || (title !== null && inBox(p, grow(title.box, tol)))
+  }
   if (isShape(el)) {
     // Empty shapes are picked at their outline, so what lies inside stays reachable.
     if (el.fill !== 'none' || el.text.trim() !== '') return insideOutline(p, grow(el, tol), outlineOf(el))
@@ -39,7 +44,7 @@ function hits(el: Element, scene: Scene, p: Pt, tol: number, measure: Measure): 
 export function shapeAt(scene: Scene, p: Pt): Element | null {
   for (let i = scene.elements.length - 1; i >= 0; i--) {
     const el = scene.elements[i]!
-    if (isShape(el) && insideOutline(p, el, outlineOf(el))) return el
+    if (isShape(el) && !el.locked && insideOutline(p, el, outlineOf(el))) return el
   }
   return null
 }
@@ -49,6 +54,11 @@ export function bindTargetAt(scene: Scene, p: Pt, tol: number, exclude: Readonly
   for (let i = scene.elements.length - 1; i >= 0; i--) {
     const el = scene.elements[i]!
     if (!isBox(el) || exclude.has(el.id)) continue
+    // A frame only at its outline: inside, ends stick to what lies in it.
+    if (isFrame(el)) {
+      if (outlineDist(p, el, 'rect') <= tol) return el
+      continue
+    }
     if (insideOutline(p, grow(bindBox(el), tol), outlineOf(el))) return el
   }
   return null

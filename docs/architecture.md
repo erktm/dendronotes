@@ -200,8 +200,10 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   load only from the soma's file API; embedded notes, drawings and comment marks are added
   without changing the sanitized HTML.
 - **Drawings** are plain SVG files with the editable scene as JSON inside; the app draws them
-  from the (re-checked) scene, never from the file's markup. The editor and the drawing code
-  load on demand.
+  from the (re-checked) scene, never from the file's markup. The elements stay one flat list
+  in stacking order: groups, locks and frames are fields of the elements (the groups an element
+  belongs to, whether it is locked, the frame it lies in), and a frame always lies below what is
+  in it. The editor and the drawing code load on demand.
 - **Synapse rules exist twice** (TypeScript for the editor, Go for backlinks, search and the
   graph) and share a test catalog, as do attachment references and the drawing file format.
 - **Unlinked mentions** come from the server: the full-text index finds notes containing a

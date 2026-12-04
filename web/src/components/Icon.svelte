@@ -86,6 +86,18 @@
     backward: 'M12 5v10M7.5 10.5 12 15l4.5-4.5',
     grid: 'M4.5 4.5h15v15h-15zM9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15',
     sketch: 'M4 15c2-6 4-6 5 0s3 6 5 0 3-6 6-2',
+    frame: 'M4 9h16v10.5H4zM4 5h7',
+    unlock: 'M7 11V8a5 5 0 0 1 9.6-2M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z',
+    'group-elements': 'M7 7h5.5v5.5H7zM11.5 11.5H17V17h-5.5zM3.5 6V3.5H6M18 3.5h2.5V6M20.5 18v2.5H18M6 20.5H3.5V18',
+    'ungroup-elements': 'M4 4h7v7H4zM13 13h7v7h-7z',
+    'align-left': 'M4.5 4v16M8 6.5h11v4H8zM8 13.5h7v4H8z',
+    'align-center': 'M12 4v2.5M12 10.5v3M12 17.5V20M6 6.5h12v4H6zM8.5 13.5h7v4h-7z',
+    'align-right': 'M19.5 4v16M5 6.5h11v4H5zM9 13.5h7v4H9z',
+    'align-top': 'M4 4.5h16M6.5 8h4v11h-4zM13.5 8h4v7h-4z',
+    'align-middle': 'M4 12h2.5M10.5 12h3M17.5 12H20M6.5 6h4v12h-4zM13.5 8.5h4v7h-4z',
+    'align-bottom': 'M4 19.5h16M6.5 5h4v11h-4zM13.5 9h4v7h-4z',
+    'distribute-x': 'M4 4v16M20 4v16M9.5 7.5h5v9h-5z',
+    'distribute-y': 'M4 4h16M4 20h16M7.5 9.5h9v5h-9z',
   } as const
 
   export type IconName = keyof typeof icons
