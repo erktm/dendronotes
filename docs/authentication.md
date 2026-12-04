@@ -31,6 +31,32 @@ Passwords are stored as argon2id hashes. Sign-in attempts are rate-limited per c
 account and globally; sessions are stored only as SHA-256 hashes in `state.db` and sent as
 `HttpOnly`, `SameSite=Strict` cookies (`__Host-` prefixed and `Secure` over HTTPS).
 
+**Two-factor sign-in.** Accounts with a password of their own in dendronotes can turn on
+two-factor sign-in in their profile: after the password, signing in asks for a code from an
+authenticator app (time-based one-time passwords after RFC 6238: HMAC-SHA-1, 30 second steps,
+six digits, one step of clock drift either way). Single sign-on, directory and proxy accounts
+are not affected; their provider decides how they sign in.
+
+- Turning it on takes the password; the profile then shows a QR code and the key as text for the
+  app, and the first code from the app turns it on. Ten recovery codes are shown once at that
+  moment; each signs in once in place of a code, for example after losing the phone. New ones
+  (the old ones stop working) and turning it off take the password and a code or a recovery
+  code.
+- At sign-in a correct password gives no session yet, only a challenge that works for five
+  minutes and up to five wrong codes. Wrong codes are rate-limited per client IP (like
+  passwords) and per account (five, then one every five minutes). Each code of the app works
+  only once. Failed and successful sign-ins are in the audit log, with the factor used.
+- Sessions that exist keep working when it is turned on or off, and so do API tokens: they
+  are created by a signed-in person and can never manage two-factor sign-in themselves.
+- The secret stays in `state.db` (table `two_factor`) and is never shown again after the
+  setup; recovery codes are kept only as SHA-256 hashes. Back up `state.db` as before, and
+  keep it as safe as the passwords in it.
+- Admins switch it off for an account under *Administration → Users* when someone lost the app
+  and the recovery codes. On the command line, `dendronotes reset-password <user>` switches it
+  off too, together with setting a new password: the way back in for a locked out admin.
+- With e-mail configured, the account gets a security notice whenever two-factor sign-in is
+  turned on or off or gets new recovery codes.
+
 **Behind an authenticating proxy** (e.g. oauth2-proxy with Keycloak): set
 `DENDRONOTES_AUTH_MODE=proxy`, `DENDRONOTES_TRUSTED_PROXIES` to the proxy's address range and
 `DENDRONOTES_AUTH_PROXY_HEADER` to the header it sets (oauth2-proxy with

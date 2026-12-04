@@ -47,8 +47,9 @@ Kubernetes, also in an air gap.
 - **Sign-up** when switched on, confirmed by email and optionally limited to some email
   domains.
 - **Accounts and sharing**: every account has its own somas, shared with people and groups in
-  five roles; sign-in with passwords, Keycloak or another OpenID Connect provider, Active
-  Directory / LDAP, or an authenticating proxy; personal API tokens.
+  five roles; sign-in with passwords (optionally with two-factor codes from an authenticator
+  app), Keycloak or another OpenID Connect provider, Active Directory / LDAP, or an
+  authenticating proxy; personal API tokens.
 - **Operation**: administration area, audit log, backups while running, Prometheus metrics,
   reproducible images, SBOM and vulnerability statements with every release.
 

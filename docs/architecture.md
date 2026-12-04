@@ -75,7 +75,8 @@ flowchart TB
 | `cmd/dendronotes` | Commands: `serve`, `hash-password`, `reset-password`, `backup`, `healthcheck`, `version` |
 | `internal/config` | Reads and checks every `DENDRONOTES_*` variable |
 | `internal/server` | The route table with an access level per route, middleware, all API handlers, the embedded web interface |
-| `internal/auth`, `internal/sso`, `internal/ldap` | Passwords (argon2id), sessions, API tokens, rate limits; OpenID Connect; Active Directory / LDAP |
+| `internal/auth`, `internal/sso`, `internal/ldap` | Passwords (argon2id), two-factor sign-in, sessions, API tokens, rate limits; OpenID Connect; Active Directory / LDAP |
+| `internal/totp`, `internal/qr` | Time-based one-time passwords (RFC 6238) and recovery codes; QR codes for authenticator apps |
 | `internal/store` | `state.db`: accounts, sessions, somas, members and groups, comments, trash records, icon libraries, sort orders, links, sign-ups and settings, audit log, with versioned migrations |
 | `internal/somas` | Opens a soma on first use (files, index, watcher, live updates, live documents) and closes it after 30 idle minutes |
 | `internal/soma` | Every file operation, through Go's `os.Root`: paths cannot leave the soma, hidden entries are unreachable, writes are atomic |
@@ -267,7 +268,9 @@ internal/watch/    file system events (fsnotify) for changes made outside dendro
 internal/events/   fan-out of live updates to connected browsers
 internal/relink/   rewrites synapses when notes are renamed or moved
 internal/attach/   which files may be uploaded (type allow list, content check) and how they are served
-internal/auth/     sign-in (argon2id, OIDC accounts, proxy header), sessions, rate limits, first admin
+internal/auth/     sign-in (argon2id, two-factor codes, OIDC accounts, proxy header), sessions, rate limits, first admin
+internal/totp/     time-based one-time passwords (RFC 6238), otpauth:// addresses, recovery codes
+internal/qr/       QR codes (byte mode, level M) for authenticator apps, without dependencies
 internal/sso/      OpenID Connect client: discovery, PKCE, ID token checks, groups
 internal/ldap/     Active Directory / LDAP: service-account search, bind, nested groups
 internal/clientip/ client address behind trusted proxies

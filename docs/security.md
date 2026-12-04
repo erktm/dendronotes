@@ -59,8 +59,15 @@ are described under [supply chain](#supply-chain).
   part, header values with line breaks are refused, and addresses are checked before
   sending. Passwords for the relay only travel over TLS (STARTTLS or implicit TLS with a
   verified certificate). Messages wait in an outbox in `state.db` and are deleted once the
-  relay took them. Security notices (password, API tokens, e-mail address) cannot be turned
-  off.
+  relay took them. Security notices (password, two-factor sign-in, API tokens, e-mail
+  address) cannot be turned off.
+- Two-factor sign-in (see [authentication](authentication.md)): a correct password alone gives
+  no session, only a challenge (256 random bits, in memory, five minutes, five wrong codes).
+  Codes are compared in constant time and each time step works once per account; wrong codes
+  are limited per client address and per account. The secret (160 bits) is shown once while it
+  is set up and never leaves the server again; recovery codes (80 bits each) are kept only as
+  SHA-256 hashes. API tokens cannot reach these routes. The QR code is drawn by dendronotes
+  itself (`internal/qr`), so the secret never passes a third-party library.
 
 ## Supply chain
 
