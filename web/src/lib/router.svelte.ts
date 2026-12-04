@@ -105,8 +105,8 @@ class Router {
   }
 
   /** Opens a note in any soma. */
-  goNote(soma: string, path: string): void {
-    this.push({ soma, notePath: path, view: 'soma', adminTab: '' }, false)
+  goNote(soma: string, path: string, replace = false): void {
+    this.push({ soma, notePath: path, view: 'soma', adminTab: '' }, replace)
   }
 
   /** Switches to another soma (without a note). */

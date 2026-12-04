@@ -259,6 +259,12 @@ export const strings = {
     updateSynapses: 'Update synapses and embeds on rename',
     updateSynapsesDesc:
       'When a note or file is renamed or moved, rewrite the synapses, embeds and links in other notes so they keep pointing to it.',
+    capture: 'Quick capture',
+    captureDesc: `Text and links shared to ${brand.name} from another app are added to this note with the date and time. The note is created when it doesn’t exist.`,
+    inboxSoma: 'Soma',
+    inboxLastSoma: 'The soma used last',
+    inboxNote: 'Note',
+    inboxPlaceholder: 'Inbox.md',
     soma: 'Soma',
     stored: 'Settings are stored in this browser. Your notes stay plain Markdown files; nothing is written into the soma.',
   },
@@ -1125,6 +1131,23 @@ export const strings = {
     errorText: 'Something went wrong while loading it.',
     retry: 'Try again',
     readOnly: 'This note is a symbolic link and can only be read here.',
+    offlineCopy: (when: string) => `Offline copy from ${when}. You can read it; editing works again once the connection is back.`,
+    offlineTitle: 'Not available offline',
+    offlineText: (name: string) => `“${name}” wasn’t opened on this device lately, so there is no copy of it here. It opens once the connection is back.`,
+  },
+
+  capture: {
+    added: (name: string) => `Added to ${name}.`,
+    queued: (name: string) => `You’re offline. It will be added to ${name} once the connection is back.`,
+    sent: (n: number) => (n === 1 ? 'A capture made offline was added.' : `${n} captures made offline were added.`),
+    noInbox: 'Choose a soma you can write in for quick capture in the settings.',
+    invalidInbox: 'The note for quick capture in the settings isn’t a valid path.',
+    notAllowed: 'You can’t create the note for quick capture in this soma. Choose an existing note or another soma in the settings.',
+  },
+
+  offline: {
+    title: 'You’re offline.',
+    text: 'Notes opened lately on this device can be read. Changes to a note that was open wait in this tab until the connection is back.',
   },
 
   drawing: {
@@ -1368,6 +1391,7 @@ export const strings = {
     readOnly: 'Read-only',
     saving: 'Saving …',
     offline: 'Offline – changes kept here',
+    offlineCopy: 'Offline copy',
     failed: 'Not saved',
     saved: 'Saved',
   },

@@ -28,4 +28,8 @@ func TestCSPStyleAttributeException(t *testing.T) {
 	if attr != "style-src-attr 'unsafe-hashes' '"+want+"'" {
 		t.Fatalf("style-src-attr = %q", attr)
 	}
+	// The service worker comes from our origin; nothing else may run as a worker.
+	if !strings.Contains(csp, "; worker-src 'self'; ") {
+		t.Errorf("worker-src missing: %q", csp)
+	}
 }

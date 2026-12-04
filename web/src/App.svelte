@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import AppBanners from './components/AppBanners.svelte'
+  import OfflineBanner from './components/OfflineBanner.svelte'
   import AboutLine from './components/AboutLine.svelte'
   import Login from './components/Login.svelte'
   import Logo from './components/Logo.svelte'
@@ -10,6 +11,7 @@
   import Toasts from './components/Toasts.svelte'
   import { app } from './lib/state/app.svelte'
   import { RESET_PATH } from './lib/resetToken'
+  import { readShare, SHARE_PATH } from './lib/capture'
   import { strings } from './lib/strings'
 
   // The page of reset and welcome links works without (and apart from) a
@@ -17,6 +19,13 @@
   const resetPage = location.pathname === RESET_PATH
   const confirmPage = location.pathname === '/confirm-account'
   const publicToken = /^\/p\/([A-Za-z0-9_-]{32,64})\/?$/.exec(location.pathname)?.[1] ?? ''
+
+  // Shared from another app: added once signed in. The shared text leaves
+  // the address bar and the history at once.
+  if (location.pathname === SHARE_PATH) {
+    app.pendingShare = readShare(location.pathname, location.search)
+    history.replaceState(null, '', '/')
+  }
 
   onMount(() => {
     if (!resetPage && !confirmPage && !publicToken) void app.init()
@@ -38,6 +47,7 @@
   <Login />
 {:else}
   <div class="frame">
+    <OfflineBanner />
     <AppBanners />
     <div class="frame-main"><Shell /></div>
     <div class="frame-foot"><AboutLine version={app.version} /></div>

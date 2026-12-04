@@ -29,6 +29,9 @@ import { live, type CollabEventName } from './live.svelte'
 import type { CollabEvent, NoticeEvent, PresenceEvent, SavedEvent } from '../api/collab'
 import { settings } from './settings.svelte'
 import { capabilities, type Capability } from '../roles'
+import { connectivity } from './connectivity.svelte'
+import * as offline from '../offline/store'
+import { inboxPath, queued, setQueued, type Capture } from '../capture'
 
 type AuthState = 'checking' | 'anonymous' | 'authenticated'
 
@@ -160,8 +163,13 @@ class App {
   private toastId = 0
   private refreshTimer: ReturnType<typeof setTimeout> | undefined
 
+  /** Shared from another app (the share target), added once signed in. */
+  pendingShare: Capture | null = null
+  private flushing = false
+
   constructor() {
     onUnauthorized(() => this.sessionEnded())
+    if (typeof window !== 'undefined') window.addEventListener('online', () => void this.flushCaptures())
   }
 
   // --- Authentication ---------------------------------------------------
@@ -190,12 +198,18 @@ class App {
 
   async logout(): Promise<void> {
     await this.note?.flush()
+    // Captures still waiting are sent now or not at all.
+    await this.flushCaptures()
+    const me = this.user?.id
+    setQueued(queued().filter((q) => q.user !== me))
     let logoutUrl = this.logoutUrl
     try {
       logoutUrl = (await api.logout()).logoutUrl || logoutUrl
     } catch {
       // Logging out locally is what matters.
     }
+    this.stopKeeping()
+    await offline.forget()
     live.stop()
     this.closeNote()
     this.entries = []
@@ -221,6 +235,8 @@ class App {
     this.mailEnabled = me.mail ?? false
     this.version = me.version ?? ''
     this.auth = 'authenticated'
+    // What was kept on this device for another account goes now.
+    void offline.start(me.user.id)
     void this.loadSomas()
   }
 
@@ -240,6 +256,8 @@ class App {
       if (!(err instanceof ApiError && err.status === 401)) this.toast(errorMessage(err))
       return
     }
+    void this.captureShared()
+    void this.flushCaptures()
     const wanted = router.soma
     if (wanted && this.somas.some((s) => s.id === wanted)) return // the shell opens it
     if (router.view === 'admin' || router.view === 'tutorials') return
@@ -251,6 +269,76 @@ class App {
   preferredSoma(): string {
     const last = storage(LAST_SOMA_KEY)
     return (this.somas.find((s) => s.id === last) ?? this.somas[0])?.id ?? ''
+  }
+
+  // --- Quick capture ----------------------------------------------------------
+
+  /** Where captures go: the soma of the setting (or the one used last) and its inbox note. */
+  inbox(): { soma: Membership; path: string } | null | 'invalid' {
+    const soma = this.somas.find((s) => s.id === settings.inboxSoma) ?? this.somas.find((s) => s.id === this.preferredSoma())
+    if (!soma || !capabilities(soma.role).write) return null
+    const path = inboxPath(settings.inboxPath)
+    return path ? { soma, path } : 'invalid'
+  }
+
+  /** Adds what was shared to the inbox note and opens it. */
+  private async captureShared(): Promise<void> {
+    const c = this.pendingShare
+    this.pendingShare = null
+    if (!c || !this.user) return
+    const inbox = this.inbox()
+    if (inbox === null || inbox === 'invalid') {
+      this.toast(inbox === null ? strings.capture.noInbox : strings.capture.invalidInbox)
+      return
+    }
+    const { soma, path } = inbox
+    try {
+      await api.append(soma.id, path, c)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        setQueued([...queued().filter((q) => q.user === this.user?.id), { user: this.user.id, soma: soma.id, path, capture: c }])
+        this.toast(strings.capture.queued(displayName(path)), 'info')
+      } else if (err instanceof ApiError && err.code === 'forbidden') {
+        this.toast(strings.capture.notAllowed)
+      } else {
+        this.toast(errorMessage(err))
+      }
+      return
+    }
+    this.toast(strings.capture.added(displayName(path)), 'info')
+    router.goNote(soma.id, path, true)
+  }
+
+  /**
+   * Sends the captures made offline. Only the signed-in account's are kept
+   * waiting; those of another account on this device are dropped.
+   */
+  async flushCaptures(): Promise<void> {
+    const me = this.user?.id
+    if (me === undefined || this.flushing) return
+    const mine = queued().filter((q) => q.user === me)
+    if (mine.length === 0) {
+      setQueued([])
+      return
+    }
+    this.flushing = true
+    const waiting: typeof mine = []
+    let sent = 0
+    try {
+      for (const q of mine) {
+        try {
+          await api.append(q.soma, q.path, q.capture)
+          sent++
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 0) waiting.push(q)
+          else this.toast(`${displayName(q.path)}: ${errorMessage(err)}`)
+        }
+      }
+    } finally {
+      this.flushing = false
+    }
+    setQueued(waiting)
+    if (sent) this.toast(strings.capture.sent(sent), 'info')
   }
 
   /** Opens a soma: its tree and live updates. Called when the URL names another soma. */
@@ -275,6 +363,7 @@ class App {
       resync: () => {
         void this.refresh()
         void this.note?.revalidate()
+        void this.flushCaptures()
       },
       change: (c) => this.applyChange(c),
       access: () => void this.refreshSomas(),
@@ -382,6 +471,8 @@ class App {
 
   private sessionEnded(): void {
     if (this.auth !== 'authenticated') return
+    this.stopKeeping()
+    void offline.forget()
     live.stop()
     this.closeNote()
     this.somaId = ''
@@ -748,6 +839,41 @@ class App {
     return live.waitStream()
   }
 
+  /** Resolves when the server can't be reached (NoteHost). */
+  whenOffline(): Promise<void> {
+    return connectivity.whenOffline()
+  }
+
+  // --- Offline reading -----------------------------------------------------
+
+  /** A note waiting to be kept on this device (saves come every second or so). */
+  private keeping: { soma: string; path: string; content: string; readOnly: boolean } | null = null
+  private keepTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Keeps a note's text for reading it offline (NoteHost). */
+  keep(path: string, content: string, readOnly: boolean): void {
+    const next = { soma: this.somaId, path, content, readOnly }
+    const prev = this.keeping
+    if (prev && (prev.soma !== next.soma || prev.path !== next.path)) void offline.keepNote(prev.soma, prev.path, prev.content, prev.readOnly)
+    this.keeping = next
+    clearTimeout(this.keepTimer)
+    this.keepTimer = setTimeout(() => {
+      const k = this.keeping
+      this.keeping = null
+      if (k) void offline.keepNote(k.soma, k.path, k.content, k.readOnly)
+    }, 1500)
+  }
+
+  /** The text of a note kept on this device (NoteHost). */
+  kept(path: string): Promise<offline.KeptNote | null> {
+    return offline.keptNote(this.somaId, path)
+  }
+
+  private stopKeeping(): void {
+    clearTimeout(this.keepTimer)
+    this.keeping = null
+  }
+
   /** Routes the events of editing together to the open note. */
   private collabEvent(name: CollabEventName, data: unknown): void {
     const n = this.note
@@ -1022,6 +1148,8 @@ class App {
   }
 
   toast(text: string, kind: 'error' | 'info' = 'error'): void {
+    // Offline, the banner says it once; failed requests don't repeat it.
+    if (connectivity.offline && text === strings.errors.byCode.network) return
     const id = ++this.toastId
     this.toasts.push({ id, text, kind })
     setTimeout(() => this.dismiss(id), kind === 'error' ? 7000 : 4000)

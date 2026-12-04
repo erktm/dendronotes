@@ -12,6 +12,7 @@
   import { viewOf } from '../lib/view'
   import { displayName, isNote } from '../lib/paths'
   import { strings } from '../lib/strings'
+  import { stamp } from '../lib/time'
 
   let { session }: { session: NoteSession } = $props()
 </script>
@@ -35,6 +36,8 @@
   <EmptyState title={strings.note.unsupportedTitle} text={strings.note.unsupportedText} />
 {:else if session.status === 'too-large'}
   <EmptyState title={strings.note.tooLargeTitle} text={strings.note.tooLargeText} />
+{:else if session.status === 'offline'}
+  <EmptyState title={strings.note.offlineTitle} text={strings.note.offlineText(displayName(session.path))} />
 {:else if session.status === 'error'}
   <EmptyState title={strings.note.errorTitle} text={strings.note.errorText}>
     <button type="button" class="button" onclick={() => void session.load()}>{strings.note.retry}</button>
@@ -42,7 +45,12 @@
 {:else}
   <div class="note">
     <!-- Viewers see "Read-only" in the header; only symbolic links get an explanation. -->
-    {#if session.readOnlyReason === 'file'}
+    {#if session.offlineCopy}
+      <div class="banner offline" role="status">
+        <Icon name="offline" size={17} />
+        <p>{strings.note.offlineCopy(stamp(session.offlineCopy.toISOString()))}</p>
+      </div>
+    {:else if session.readOnlyReason === 'file'}
       <div class="banner">
         <Icon name="lock" size={17} />
         <p>{strings.note.readOnly}</p>
@@ -96,6 +104,10 @@
   }
   .banner p {
     flex: 1;
+  }
+  .banner.offline {
+    background: var(--warn-soft);
+    color: var(--warn-text);
   }
   .button {
     height: 30px;

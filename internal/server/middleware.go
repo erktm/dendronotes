@@ -25,7 +25,8 @@ const nonceKey ctxKey = iota
 // style="tab-size: 4" on its content element (allowed by its hash).
 // img-src and media-src allow no foreign hosts: external images in notes stay
 // blocked (air-gap friendly, no tracking pixels); attachments come from
-// /api/somas/{soma}/files/.
+// /api/somas/{soma}/files/. The service worker (/sw.js) is the only worker,
+// from our own origin.
 const cspTemplate = "default-src 'none'; " +
 	"script-src 'self'; " +
 	"style-src 'self' 'nonce-%s'; " +
@@ -35,6 +36,7 @@ const cspTemplate = "default-src 'none'; " +
 	"font-src 'self'; " +
 	"connect-src 'self'; " +
 	"manifest-src 'self'; " +
+	"worker-src 'self'; " +
 	"base-uri 'none'; " +
 	"form-action 'self'; " +
 	"frame-ancestors 'none'; " +

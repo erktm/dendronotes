@@ -29,6 +29,7 @@ func testFS() fstest.MapFS {
 	return fstest.MapFS{
 		"index.html":               {Data: []byte(testIndex)},
 		"favicon.svg":              {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
+		"sw.js":                    {Data: []byte("self.addEventListener('fetch', () => {})")},
 		"assets/index-abc123.js":   {Data: []byte("console.log(1)")},
 		"assets/index-abc123.css":  {Data: []byte("body{}")},
 		"assets/inter-latin.woff2": {Data: []byte("wOF2")},
@@ -199,6 +200,7 @@ func TestStaticAssets(t *testing.T) {
 		{"/assets/index-abc123.css", "text/css; charset=utf-8", "immutable"},
 		{"/assets/inter-latin.woff2", "font/woff2", "immutable"},
 		{"/favicon.svg", "image/svg+xml", "max-age=3600"},
+		{"/sw.js", "text/javascript; charset=utf-8", "no-cache"},
 	}
 	for _, c := range cases {
 		rec := get(t, h, "GET", c.path)

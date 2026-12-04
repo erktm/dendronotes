@@ -5,6 +5,7 @@
   import { settings, type NoteFont, type ThemeChoice } from '../lib/state/settings.svelte'
   import { strings } from '../lib/strings'
   import { DRAWN, PALETTES, type Palette } from '../lib/palettes'
+  import { capabilities } from '../lib/roles'
 
   let dialog: HTMLDialogElement | undefined = $state()
 
@@ -23,6 +24,9 @@
     { value: 'light', label: strings.settings.light },
     { value: 'dark', label: strings.settings.dark },
   ]
+  // Quick capture goes to somas where the account may change notes.
+  const writable = $derived(app.somas.filter((s) => capabilities(s.role).write))
+
   // The color designs first, then the drawn ones under their own heading.
   const groups: { id: string; name: string; desc: string; palettes: Palette[] }[] = [
     { id: 'set-palette', name: strings.settings.palette, desc: strings.settings.paletteDesc, palettes: PALETTES.filter((p) => !DRAWN.has(p)) },
@@ -111,6 +115,32 @@
     <div class="setting">
       <label for="set-relink">{strings.settings.updateSynapses}<span class="desc">{strings.settings.updateSynapsesDesc}</span></label>
       <input id="set-relink" class="switch" type="checkbox" role="switch" bind:checked={settings.updateSynapses} />
+    </div>
+  </section>
+
+  <section aria-labelledby="settings-capture">
+    <h3 id="settings-capture">{strings.settings.capture}</h3>
+    <p class="note">{strings.settings.captureDesc}</p>
+    <div class="setting">
+      <label for="set-inbox-soma">{strings.settings.inboxSoma}</label>
+      <select id="set-inbox-soma" class="field" bind:value={settings.inboxSoma}>
+        <option value="">{strings.settings.inboxLastSoma}</option>
+        {#each writable as s (s.id)}
+          <option value={s.id}>{s.name}</option>
+        {/each}
+      </select>
+    </div>
+    <div class="setting">
+      <label for="set-inbox-note">{strings.settings.inboxNote}</label>
+      <input
+        id="set-inbox-note"
+        class="field"
+        type="text"
+        bind:value={settings.inboxPath}
+        placeholder={strings.settings.inboxPlaceholder}
+        spellcheck="false"
+        autocomplete="off"
+      />
     </div>
   </section>
 
@@ -228,6 +258,22 @@
   .switch:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+  .field {
+    flex: none;
+    width: 200px;
+    height: 32px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+  .field:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
   .segmented {
     display: inline-flex;

@@ -25,6 +25,9 @@ interface Stored {
   graphMissing: boolean
   graphOrphans: boolean
   graphDrawings: boolean
+  /** Where quick capture adds: a soma id ('' = the soma used last) and a note path. */
+  inboxSoma: string
+  inboxPath: string
 }
 
 const DEFAULTS: Stored = {
@@ -42,6 +45,8 @@ const DEFAULTS: Stored = {
   graphMissing: true,
   graphOrphans: true,
   graphDrawings: true,
+  inboxSoma: '',
+  inboxPath: 'Inbox.md',
 }
 
 function load(): Stored {
@@ -50,6 +55,7 @@ function load(): Stored {
     if (raw === null || typeof raw !== 'object') return { ...DEFAULTS }
     const r = raw as Partial<Record<keyof Stored, unknown>>
     const bool = (k: keyof Stored) => (typeof r[k] === 'boolean' ? (r[k] as boolean) : (DEFAULTS[k] as boolean))
+    const text = (k: keyof Stored) => (typeof r[k] === 'string' && (r[k] as string).length <= 1000 ? (r[k] as string) : (DEFAULTS[k] as string))
     const pick = <T extends string>(k: keyof Stored, allowed: readonly T[]) =>
       allowed.includes(r[k] as T) ? (r[k] as T) : (DEFAULTS[k] as T)
     return {
@@ -67,6 +73,8 @@ function load(): Stored {
       graphMissing: bool('graphMissing'),
       graphOrphans: bool('graphOrphans'),
       graphDrawings: bool('graphDrawings'),
+      inboxSoma: text('inboxSoma'),
+      inboxPath: text('inboxPath'),
     }
   } catch {
     return { ...DEFAULTS }
@@ -88,6 +96,8 @@ class Settings {
   graphMissing: boolean
   graphOrphans: boolean
   graphDrawings: boolean
+  inboxSoma: string
+  inboxPath: string
 
   constructor() {
     const s = load()
@@ -105,6 +115,8 @@ class Settings {
     this.graphMissing = $state(s.graphMissing)
     this.graphOrphans = $state(s.graphOrphans)
     this.graphDrawings = $state(s.graphDrawings)
+    this.inboxSoma = $state(s.inboxSoma)
+    this.inboxPath = $state(s.inboxPath)
 
     $effect.root(() => {
       $effect(() => {
@@ -123,6 +135,8 @@ class Settings {
           graphMissing: this.graphMissing,
           graphOrphans: this.graphOrphans,
           graphDrawings: this.graphDrawings,
+          inboxSoma: this.inboxSoma,
+          inboxPath: this.inboxPath,
         }
         try {
           localStorage.setItem(KEY, JSON.stringify(snapshot))
