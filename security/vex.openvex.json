@@ -3,8 +3,8 @@
   "@id": "https://github.com/erktm/dendronotes/security/vex/2026-11-10",
   "author": "Erik Haeger",
   "role": "Project maintainer",
-  "timestamp": "2026-11-17T18:40:00Z",
-  "version": 2,
+  "timestamp": "2026-12-04T15:30:00Z",
+  "version": 3,
   "tooling": "govulncheck v1.9.0 (vulndb 2026-11-05), npm audit",
   "statements": [
     {
@@ -63,6 +63,44 @@
       "status": "not_affected",
       "justification": "component_not_present",
       "impact_statement": "picomatch is used by vite, vitest, svelte-check and tinyglobby to match file names while the web interface is built and tested. It is a build tool dependency and is not part of the shipped bundle, binary or image; the patterns it sees come from the build configuration, never from users."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-qm7q-q8h9-jg8q",
+        "description": "DOMPurify SAFE_FOR_TEMPLATES bypass: template expressions reassemble when sanitized output is reparsed (nested form and orphaned end tags)."
+      },
+      "products": [
+        {
+          "@id": "pkg:github/erktm/dendronotes@v0.1.0",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/dompurify"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "DOMPurify sanitizes note content (reading view, embedded notes, public links) and, inside Mermaid, diagram labels and the drawn SVG. Neither dendronotes nor Mermaid sets SAFE_FOR_TEMPLATES, the only option these bypasses concern: they make template expressions reassemble when the output is parsed again for a template engine. The sanitized output is inserted into the page once and never handed to a template engine."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-hrxw-jjj6-2g2j",
+        "description": "DOMPurify SAFE_FOR_TEMPLATES bypass: a nested form makes a template expression reassemble when sanitized output is reparsed."
+      },
+      "products": [
+        {
+          "@id": "pkg:github/erktm/dendronotes@v0.1.0",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/dompurify"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "DOMPurify sanitizes note content (reading view, embedded notes, public links) and, inside Mermaid, diagram labels and the drawn SVG. Neither dendronotes nor Mermaid sets SAFE_FOR_TEMPLATES, the only option these bypasses concern: they make template expressions reassemble when the output is parsed again for a template engine. The sanitized output is inserted into the page once and never handed to a template engine."
     }
   ]
 }
