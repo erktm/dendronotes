@@ -41,9 +41,6 @@ type captureRequest struct {
 }
 
 func (s *Server) handleAppend(w http.ResponseWriter, r *http.Request) {
-	rt := runtimeOf(r)
-	_, role := somaOf(r)
-	me, _ := auth.UserFrom(r.Context())
 	var body captureRequest
 	if err := httpx.DecodeJSON(w, r, &body, maxCaptureBytes+4096); err != nil {
 		httpx.WriteDecodeError(w, err)
@@ -72,6 +69,17 @@ func (s *Server) handleAppend(w http.ResponseWriter, r *http.Request) {
 		s.somaError(w, r, soma.ErrNotNote)
 		return
 	}
+	s.appendToNote(w, r, p, entry)
+}
+
+// appendToNote adds entry (ending with "\n") at the end of the note at p,
+// which must be a note path: to the live document when someone has the note
+// open, otherwise to the file, guarded by its ETag. A missing note is made,
+// which needs the right to create notes.
+func (s *Server) appendToNote(w http.ResponseWriter, r *http.Request, p, entry string) {
+	rt := runtimeOf(r)
+	_, role := somaOf(r)
+	me, _ := auth.UserFrom(r.Context())
 
 	// Someone has the note open: the entry joins the live document.
 	done, err := rt.Collab.Edit(p, me.ID, func(text string) string { return appendEntry(text, entry) })

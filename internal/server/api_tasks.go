@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"dendronotes/internal/auth"
 	"dendronotes/internal/history"
@@ -88,4 +90,49 @@ func (s *Server) handleToggleTask(w http.ResponseWriter, r *http.Request) {
 		rt.Publish(ch)
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"done": done, "raw": strings.TrimSuffix(lines[body.Line], "\r")})
+}
+
+// maxTaskText bounds the text of a task added from the overview.
+const maxTaskText = 2000
+
+// handleAddTask adds a task at the end of a note: {"path", "text", "due"}
+// becomes "- [ ] text 📅 due". The text is kept on one line; the note is made
+// when it is missing (which needs the right to create notes).
+func (s *Server) handleAddTask(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path string `json:"path"`
+		Text string `json:"text"`
+		Due  string `json:"due"`
+	}
+	if err := httpx.DecodeJSON(w, r, &body, 16<<10); err != nil {
+		httpx.WriteDecodeError(w, err)
+		return
+	}
+	text := strings.Join(strings.Fields(body.Text), " ")
+	if text == "" {
+		httpx.Error(w, http.StatusBadRequest, "text_required")
+		return
+	}
+	if utf8.RuneCountInString(text) > maxTaskText {
+		httpx.Error(w, http.StatusRequestEntityTooLarge, "too_large")
+		return
+	}
+	entry := "- [ ] " + text
+	if body.Due != "" {
+		if _, err := time.Parse("2006-01-02", body.Due); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "invalid_date")
+			return
+		}
+		entry += " 📅 " + body.Due
+	}
+	p, err := soma.CleanPath(body.Path)
+	if err != nil {
+		s.somaError(w, r, err)
+		return
+	}
+	if !soma.IsNote(p) {
+		s.somaError(w, r, soma.ErrNotNote)
+		return
+	}
+	s.appendToNote(w, r, p, entry+"\n")
 }

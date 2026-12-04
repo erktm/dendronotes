@@ -177,6 +177,10 @@ export interface Task {
 /** The tasks of all notes: open ones with a date first, the earliest first. */
 export const tasks = (signal?: AbortSignal) => request<{ tasks: Task[]; complete: boolean }>('GET', `${somaBase()}/tasks`, { signal })
 
+/** Adds "- [ ] text 📅 due" at the end of a note (made when missing). */
+export const addTask = (path: string, text: string, due?: string) =>
+  request<{ path: string; created: boolean }>('POST', `${somaBase()}/tasks`, { body: { path, text, due: due ?? '' } })
+
 /** Ticks or unticks a task, if its line still reads raw (else 409 task_changed). */
 export const toggleTask = (path: string, line: number, raw: string) =>
   request<{ done: boolean; raw: string }>('POST', `${somaBase()}/tasks/toggle`, { body: { path, line, raw } })

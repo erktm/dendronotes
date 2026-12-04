@@ -32,6 +32,14 @@ describe('inserting Markdown', () => {
     expect(run('see «»', 'synapse')).toBe('see [[«»]]')
   })
 
+  it('adds a due date to the line, or selects the one it has', () => {
+    const d = new Date()
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    expect(run('- [ ] Pay «»the rent', 'due')).toBe(`- [ ] Pay the rent 📅 «${today}»`)
+    expect(run('- [ ] Pay «»the rent 📅 2026-12-24 #task', 'due')).toBe('- [ ] Pay the rent 📅 «2026-12-24» #task')
+    expect(run('«»', 'due')).toBe(`📅 «${today}»`)
+  })
+
   it('fills in links', () => {
     expect(run('«Garden»', 'link')).toBe('[Garden](«url»)')
     expect(run('«»', 'link')).toBe('[«text»](url)')

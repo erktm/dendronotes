@@ -9,24 +9,42 @@
   import type { Task } from '../lib/api/soma'
   import { ApiError } from '../lib/api/client'
   import { errorMessage } from '../lib/errors'
-  import { dirname, displayName } from '../lib/paths'
+  import { dirname, displayName, isNote } from '../lib/paths'
   import { type TaskGrouping, type TaskShow, addDays, dueKind, groupTasks, localDay, taskLabel } from '../lib/tasks'
   import { strings } from '../lib/strings'
 
   const t = strings.tasks
   const KEY = 'dendronotes.tasks'
 
-  function remembered(): { show: TaskShow; grouping: TaskGrouping } {
+  type Target = 'tasks' | 'open'
+  function remembered(): { show: TaskShow; grouping: TaskGrouping; every: boolean; target: Target } {
     try {
       const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-      return { show: ['open', 'done', 'all'].includes(v.show) ? v.show : 'open', grouping: v.grouping === 'note' ? 'note' : 'date' }
+      return {
+        show: ['open', 'done', 'all'].includes(v.show) ? v.show : 'open',
+        grouping: v.grouping === 'note' ? 'note' : 'date',
+        every: v.every === true,
+        target: v.target === 'open' ? 'open' : 'tasks',
+      }
     } catch {
-      return { show: 'open', grouping: 'date' }
+      return { show: 'open', grouping: 'date', every: false, target: 'tasks' }
     }
   }
 
-  let show = $state<TaskShow>(remembered().show)
-  let grouping = $state<TaskGrouping>(remembered().grouping)
+  const start = remembered()
+  let show = $state<TaskShow>(start.show)
+  let grouping = $state<TaskGrouping>(start.grouping)
+  /** Also checkboxes without #task or a due date. */
+  let everyCheckbox = $state(start.every)
+  /** Where a new task goes: a note of its own, or the open note. */
+  let target = $state<Target>(start.target)
+  let newText = $state('')
+  let newDue = $state('')
+  let adding = $state(false)
+  const TASKS_NOTE = 'Tasks.md'
+  /** The open note, when one is open (and a Markdown note). */
+  const openNote = $derived(app.note && isNote(app.note.path) ? app.note.path : null)
+  const targetPath = $derived(target === 'open' && openNote ? openNote : TASKS_NOTE)
   let filter = $state('')
   let tasks = $state.raw<Task[] | null>(null)
   let complete = $state(true)
@@ -35,7 +53,7 @@
 
   $effect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ show, grouping }))
+      localStorage.setItem(KEY, JSON.stringify({ show, grouping, every: everyCheckbox, target }))
     } catch {
       // private mode: the choice is not kept
     }
@@ -60,7 +78,29 @@
     return () => ctrl.abort()
   })
 
-  const groups = $derived(tasks ? groupTasks(tasks, show, grouping, filter.trim(), today) : [])
+  const groups = $derived(tasks ? groupTasks(tasks, show, grouping, filter.trim(), today, everyCheckbox) : [])
+  /** Some checkboxes are left out because they are not marked as tasks. */
+  const hidden = $derived(!everyCheckbox && !!tasks && tasks.length > 0 && groupTasks(tasks, 'all', 'note', '', today).length === 0)
+
+  /** Adds a task, marked so that it shows here: by its date, or with #task. */
+  async function addTask(e: SubmitEvent) {
+    e.preventDefault()
+    const text = newText.trim()
+    if (!text || adding || !app.may('write')) return
+    adding = true
+    const path = targetPath
+    try {
+      await api.addTask(path, newDue ? text : `${text} #task`, newDue || undefined)
+      newText = ''
+      newDue = ''
+      app.toast(t.added(displayName(path)), 'info')
+      const r = await api.tasks().catch(() => null)
+      if (r) tasks = r.tasks
+    } catch (err) {
+      app.toast(errorMessage(err))
+    }
+    adding = false
+  }
 
   const dayFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
   const yearFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -114,6 +154,27 @@
     {/if}
   </header>
 
+  {#if app.can.write}
+    <form class="add" onsubmit={addTask}>
+      <label class="visually-hidden" for="new-task">{t.newTask}</label>
+      <input id="new-task" class="new-text" bind:value={newText} placeholder={t.newTaskPlaceholder} autocomplete="off" maxlength="2000" />
+      <div class="add-row">
+        <label class="visually-hidden" for="new-due">{t.dueDate}</label>
+        <input id="new-due" class="new-due" type="date" bind:value={newDue} title={t.dueDate} />
+        <button type="submit" class="add-btn" disabled={!newText.trim() || adding}>{t.add}</button>
+      </div>
+      <label class="add-to">
+        <span>{t.addTo}</span>
+        <select bind:value={target}>
+          <option value="tasks">{t.tasksNote}</option>
+          {#if openNote}
+            <option value="open">{t.openNoteTarget(displayName(openNote))}</option>
+          {/if}
+        </select>
+      </label>
+    </form>
+  {/if}
+
   <div class="bar">
     <div class="segmented" role="group" aria-label={t.showLabel}>
       {#each ['open', 'done', 'all'] as const as s (s)}
@@ -125,16 +186,21 @@
         <button type="button" aria-pressed={grouping === g} onclick={() => (grouping = g)}>{t.grouping[g]}</button>
       {/each}
     </div>
+    <label class="every" title={t.everyCheckboxHint}>
+      <input type="checkbox" bind:checked={everyCheckbox} />
+      <span>{t.everyCheckbox}</span>
+    </label>
   </div>
 
   <div class="body">
     {#if tasks === null}
       <p class="hint">{strings.soma.loading}</p>
-    {:else if tasks.length === 0}
+    {:else if tasks.length === 0 || hidden}
       <p class="hint">{t.empty}</p>
     {:else if groups.length === 0}
       <p class="hint">{filter.trim() ? t.emptyFilter : t.emptyShown}</p>
     {:else}
+      <p class="hint">{t.about}</p>
       {#if !complete}
         <p class="hint">{t.incomplete}</p>
       {/if}
@@ -242,6 +308,79 @@
   .clear:hover {
     background: var(--bg-hover);
     color: var(--text);
+  }
+  .add {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .add input,
+  .add select {
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+  }
+  .add input:focus,
+  .add select:focus {
+    border-color: var(--accent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  .add-row {
+    display: flex;
+    gap: 6px;
+  }
+  .new-due {
+    flex: 1;
+    color-scheme: light dark;
+  }
+  .add-btn {
+    flex: none;
+    height: 30px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .add-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .add-to {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-faint);
+    font-size: var(--text-xs);
+  }
+  .add-to select {
+    flex: 1;
+    height: 26px;
+    font-size: var(--text-xs);
+  }
+  .every {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+  .every input {
+    accent-color: var(--accent);
   }
   .bar {
     display: flex;

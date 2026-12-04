@@ -67,3 +67,39 @@ func TestTasksOverview(t *testing.T) {
 	}
 	expect(t, ben.do("POST", base+"/tasks/toggle", body(1, "- [ ] Water 📅 2026-12-07 #garden")), 403, "forbidden")
 }
+
+func TestAddTask(t *testing.T) {
+	s := newIndexedServer(t, map[string]string{"Garden.md": "# Garden\n- [ ] Water\n"})
+	admin := newClient(t, s)
+	admin.login()
+	base := "/api/somas/" + testSoma
+	content := func(p string) string {
+		t.Helper()
+		return decode[struct{ Content string }](t, admin.do("GET", base+"/notes/"+p, "")).Content
+	}
+
+	// Into a note with tasks: right below them, with the date as Obsidian writes it.
+	expect(t, admin.do("POST", base+"/tasks", `{"path":"Garden.md","text":"  Buy\n seeds ","due":"2026-12-24"}`), 200, "")
+	if c := content("Garden.md"); c != "# Garden\n- [ ] Water\n- [ ] Buy seeds 📅 2026-12-24\n" {
+		t.Errorf("garden: %q", c)
+	}
+	// A note of its own is made when missing.
+	rec := admin.do("POST", base+"/tasks", `{"path":"Tasks.md","text":"Call the plumber"}`)
+	expect(t, rec, 201, "")
+	if c := content("Tasks.md"); c != "- [ ] Call the plumber\n" {
+		t.Errorf("tasks note: %q", c)
+	}
+	if tasks := decode[struct{ Tasks []index.Task }](t, admin.do("GET", base+"/tasks", "")).Tasks; len(tasks) != 3 {
+		t.Errorf("overview after adding: %+v", tasks)
+	}
+
+	expect(t, admin.do("POST", base+"/tasks", `{"path":"Tasks.md","text":"  "}`), 400, "text_required")
+	expect(t, admin.do("POST", base+"/tasks", `{"path":"Tasks.md","text":"x","due":"24.12.2026"}`), 400, "invalid_date")
+	expect(t, admin.do("POST", base+"/tasks", `{"path":"photo.png","text":"x"}`), 415, "not_a_note")
+
+	// Writers add to notes that exist; a new note needs contributor.
+	ben, benUser := newUser(t, s, admin, "ben")
+	expect(t, admin.do("PUT", fmt.Sprintf("%s/members/%d", base, benUser.ID), `{"role":"writer"}`), 200, "")
+	expect(t, ben.do("POST", base+"/tasks", `{"path":"Garden.md","text":"Rake"}`), 200, "")
+	expect(t, ben.do("POST", base+"/tasks", `{"path":"New.md","text":"Rake"}`), 403, "forbidden")
+}

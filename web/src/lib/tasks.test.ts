@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from './api/soma'
-import { addDays, dueKind, groupTasks, matchesFilter, taskLabel } from './tasks'
+import { addDays, dueKind, groupTasks, isMarked, matchesFilter, taskLabel } from './tasks'
 
 const task = (path: string, line: number, text: string, extra: Partial<Task> = {}): Task => ({
   path,
@@ -25,9 +25,21 @@ describe('the task overview', () => {
     expect(dueKind('2026-12-11', today)).toBe('later')
   })
 
-  it('shows the text without the date', () => {
+  it('shows the text without the date and #task', () => {
     expect(taskLabel('Buy seeds 📅 2026-12-05 #garden')).toBe('Buy seeds #garden')
     expect(taskLabel('Water [due:: 2026-12-07] beds')).toBe('Water beds')
+    expect(taskLabel('Call the plumber #task')).toBe('Call the plumber')
+    expect(taskLabel('#Task fix #tasks')).toBe('fix #tasks')
+  })
+
+  it('counts a checkbox as a task only with #task or a due date', () => {
+    expect(isMarked(task('A.md', 0, 'Milk'))).toBe(false)
+    expect(isMarked(task('A.md', 0, 'Milk #shop', { tags: ['shop'] }))).toBe(false)
+    expect(isMarked(task('A.md', 0, 'Call #task', { tags: ['task'] }))).toBe(true)
+    expect(isMarked(task('A.md', 0, 'Pay', { due: '2026-12-24' }))).toBe(true)
+    const all = [task('A.md', 0, 'Milk'), task('A.md', 1, 'Pay', { due: '2026-12-24' })]
+    expect(groupTasks(all, 'open', 'note', '', today).flatMap((g) => g.tasks.map((t) => t.text))).toEqual(['Pay'])
+    expect(groupTasks(all, 'open', 'note', '', today, true).flatMap((g) => g.tasks.map((t) => t.text))).toEqual(['Milk', 'Pay'])
   })
 
   it('filters by words and tags, nested tags included', () => {
@@ -49,7 +61,7 @@ describe('the task overview', () => {
       task('A.md', 0, 'no date either'),
       task('A.md', 5, 'finished', { done: true }),
     ]
-    const byDate = groupTasks(tasks, 'all', 'date', '', today)
+    const byDate = groupTasks(tasks, 'all', 'date', '', today, true)
     expect(byDate.map((g) => [g.kind, g.tasks.map((t) => t.text)])).toEqual([
       ['overdue', ['late']],
       ['today', ['today']],
@@ -57,9 +69,9 @@ describe('the task overview', () => {
       ['none', ['no date either', 'no date']],
       ['done', ['finished']],
     ])
-    expect(groupTasks(tasks, 'open', 'date', '', today).some((g) => g.kind === 'done')).toBe(false)
-    expect(groupTasks(tasks, 'done', 'date', '', today).map((g) => g.kind)).toEqual(['done'])
-    const byNote = groupTasks(tasks, 'open', 'note', '', today)
+    expect(groupTasks(tasks, 'open', 'date', '', today, true).some((g) => g.kind === 'done')).toBe(false)
+    expect(groupTasks(tasks, 'done', 'date', '', today, true).map((g) => g.kind)).toEqual(['done'])
+    const byNote = groupTasks(tasks, 'open', 'note', '', today, true)
     expect(byNote.map((g) => [g.key, g.tasks.length])).toEqual([
       ['A.md', 3],
       ['B.md', 1],

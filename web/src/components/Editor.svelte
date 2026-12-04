@@ -81,6 +81,7 @@
     ['bullet', 'list-bullet'],
     ['numbered', 'list-numbered'],
     ['task', 'task'],
+    ['due', 'calendar'],
     ['quote', 'quote'],
     ['codeblock', 'code'],
     ['table', 'table'],

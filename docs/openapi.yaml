@@ -1876,6 +1876,40 @@ paths:
                         due: { type: string, format: date }
                         tags: { type: array, items: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      summary: Add a task to a note
+      description: >
+        Adds "- [ ] text" (with " 📅 due" when given) at the end of the note at
+        `path`, to the live document when the note is open. The text is kept on
+        one line. A missing note is made, which needs contributor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, text]
+              properties:
+                path: { type: string }
+                text: { type: string }
+                due: { type: string, format: date }
+      responses:
+        "200":
+          description: Added to the note.
+          content:
+            application/json:
+              schema: { type: object, properties: { path: { type: string }, created: { type: boolean } } }
+        "201":
+          description: The note was made with the task.
+          content:
+            application/json:
+              schema: { type: object, properties: { path: { type: string }, created: { type: boolean } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
   /api/somas/{soma}/tasks/toggle:
     parameters:
       - $ref: "#/components/parameters/soma"
@@ -2743,7 +2777,7 @@ components:
             invalid_expiry, too_many_tokens, invalid_folder, invalid_format,
             invalid_template, invalid_mention, mention_changed, cannot_link,
             task_changed, not_copied, invalid_code, challenge_expired, two_factor_on,
-            two_factor_off, no_setup, text_required, invalid_time, busy,
+            two_factor_off, no_setup, text_required, invalid_time, invalid_date, busy,
             version_mismatch, invalid_update, shutting_down, internal_error.
     Readiness:
       type: object

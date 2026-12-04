@@ -40,9 +40,25 @@ export function dueKind(due: string | undefined, today: string): DueKind {
 // The due date as written: "📅 2026-12-05" or "[due:: 2026-12-05]".
 const DUE = /\s*(?:📅️?[ \t]*|\[due::[ \t]*)\d{4}-\d{2}-\d{2}\]?/gu
 
-/** The task's text without its due date, which shows on its own. */
+/** The tag that makes a checkbox a task (with a due date it is one anyway). */
+export const TASK_TAG = 'task'
+
+/**
+ * Whether a checkbox is meant as a task: it has a due date or #task. Other
+ * checkboxes (a shopping list, a checklist in a note) stay out of the overview
+ * unless all are shown.
+ */
+export function isMarked(task: Task): boolean {
+  return !!task.due || task.tags.some((t) => t.toLowerCase() === TASK_TAG)
+}
+
+/** The task's text without its due date and #task, which show otherwise. */
 export function taskLabel(text: string): string {
-  return text.replace(DUE, '').trim()
+  return text
+    .replace(DUE, '')
+    .replace(/(^|\s)#task(?=\s|$)/giu, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
 }
 
 /**
@@ -62,8 +78,17 @@ export function matchesFilter(task: Task, filter: string): boolean {
 const DATE_ORDER: (DueKind | 'done')[] = ['overdue', 'today', 'soon', 'later', 'none', 'done']
 
 /** The tasks to show, in groups, in the order the server sent them within each group. */
-export function groupTasks(tasks: readonly Task[], show: TaskShow, grouping: TaskGrouping, filter: string, today: string): TaskGroup[] {
-  const shown = tasks.filter((t) => (show === 'all' || t.done === (show === 'done')) && matchesFilter(t, filter))
+export function groupTasks(
+  tasks: readonly Task[],
+  show: TaskShow,
+  grouping: TaskGrouping,
+  filter: string,
+  today: string,
+  everyCheckbox = false,
+): TaskGroup[] {
+  const shown = tasks.filter(
+    (t) => (everyCheckbox || isMarked(t)) && (show === 'all' || t.done === (show === 'done')) && matchesFilter(t, filter),
+  )
   const groups = new Map<string, TaskGroup>()
   for (const t of shown) {
     const kind = grouping === 'note' ? 'note' : t.done ? 'done' : dueKind(t.due, today)

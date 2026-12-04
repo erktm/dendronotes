@@ -128,6 +128,7 @@ func (s *Server) routes() []route {
 		{"POST", "/api/somas/{soma}/mentions/{path...}", s.handleLinkMention, somaWriter},
 		{"GET", "/api/somas/{soma}/tags", s.handleTags, somaViewer},
 		{"GET", "/api/somas/{soma}/tasks", s.handleTasks, somaViewer},
+		{"POST", "/api/somas/{soma}/tasks", s.handleAddTask, somaWriter}, // a new note needs contributor
 		{"POST", "/api/somas/{soma}/tasks/toggle", s.handleToggleTask, somaWriter},
 		{"GET", "/api/somas/{soma}/graph", s.handleGraph, somaViewer},
 		{"GET", "/api/somas/{soma}/events", s.handleEvents, somaViewer},

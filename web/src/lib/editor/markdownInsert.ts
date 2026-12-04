@@ -15,6 +15,7 @@ export type InsertKind =
   | 'bullet'
   | 'numbered'
   | 'task'
+  | 'due'
   | 'quote'
   | 'codeblock'
   | 'table'
@@ -46,6 +47,8 @@ export function markdownInsert(state: EditorState, kind: InsertKind): Transactio
   if (mark) return wrap(state, mark, mark)
   const text = state.sliceDoc(sel.from, sel.to)
   switch (kind) {
+    case 'due':
+      return dueDate(state)
     case 'link': {
       const label = text || 'text'
       const insert = `[${label}](url)`
@@ -127,4 +130,30 @@ function block(state: EditorState, text: string, cursor: number | null, selectTo
   const anchor = cursor === null ? start + text.length + (trail ? 1 : 0) : start + cursor
   const head = selectTo === undefined ? anchor : start + selectTo
   return { changes: { from: sel.from, to: sel.to, insert }, selection: EditorSelection.single(anchor, head) }
+}
+
+/** Today as YYYY-MM-DD, local time. */
+function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const DUE_DATE = /📅\uFE0F?[ \t]*(\d{4}-\d{2}-\d{2})/u
+
+/**
+ * A due date on the cursor's line, as Obsidian's Tasks plugin writes it
+ * ("📅 2026-12-24", today to start with): added at the end of the line, or
+ * the one there already selected, ready to type over.
+ */
+function dueDate(state: EditorState): TransactionSpec {
+  const line = state.doc.lineAt(state.selection.main.head)
+  const m = DUE_DATE.exec(line.text)
+  if (m) {
+    const from = line.from + m.index + m[0].length - m[1]!.length
+    return { selection: EditorSelection.single(from, from + m[1]!.length) }
+  }
+  const date = today()
+  const insert = `${line.text.length && !/\s$/.test(line.text) ? ' ' : ''}📅 ${date}`
+  const end = line.to + insert.length
+  return { changes: { from: line.to, insert }, selection: EditorSelection.single(end - date.length, end) }
 }
