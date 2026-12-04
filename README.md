@@ -19,9 +19,9 @@ Kubernetes, also in an air gap.
 ## Features
 
 - **Editor** with live preview, optional Vim key bindings and a reading view; tasks, tables,
-  code with syntax highlighting, images, audio and video, embedded notes. The title above the
-  text renames the note; a right-click inserts headings, lists, tasks, code and more, and a
-  Markdown cheat sheet explains the rest. Notes export as Markdown or print as PDF.
+  code with syntax highlighting, Mermaid diagrams, images, audio and video, embedded notes. The
+  title above the text renames the note; a right-click inserts headings, lists, tasks, code and
+  more, and a Markdown cheat sheet explains the rest. Notes export as Markdown or print as PDF.
 - **Synapses**: `[[Note]]`, `[[Note|Alias]]`, `[[Note#Heading]]` with suggestions; backlinks,
   a graph of all notes, synapses that follow renamed notes.
 - **Editing together**: everyone in a note sees the others' changes and cursors at once;

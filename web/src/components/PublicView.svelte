@@ -8,6 +8,7 @@
   import { setPublicToken } from '../lib/api/base'
   import { readShared, type Shared } from '../lib/api/links'
   import { highlightCodeBlocks } from '../lib/codeHighlight'
+  import { fillDiagrams } from '../lib/diagrams'
   import { renderMarkdown, type RenderContext } from '../lib/markdown'
   import { displayName } from '../lib/paths'
   import { drawingTitle } from '../lib/drawing/paths'
@@ -43,13 +44,14 @@
     }
   })
 
-  // After the note is rendered: synapses as text, code colors, drawings.
+  // After the note is rendered: synapses as text, code colors, diagrams, drawings.
   $effect(() => {
     if (!article || !html) return
     void tick().then(() => {
       if (!article) return
       for (const a of article.querySelectorAll('a.synapse')) a.replaceWith(document.createTextNode(a.textContent ?? ''))
       void highlightCodeBlocks(article)
+      fillDiagrams(article)
       for (const host of article.querySelectorAll<HTMLElement>('.drawing-embed[data-drawing]')) {
         const path = host.dataset.drawing ?? ''
         const label = host.querySelector('img')?.alt || path

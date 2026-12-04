@@ -15,6 +15,17 @@ const allowed = [
   /^https?:\/\/\$\{[\w.]+\}$/,
   // The link to the source code in the about dialog: opened by people, never fetched.
   /^https:\/\/github\.com\/erktm\/dendronotes$/,
+  // Mermaid (loaded on demand) and its parsers: links in error messages and
+  // XML namespaces or type names used as identifiers, never requests.
+  /^http:\/\/www\.w3\.org\/(2000\/xmlns\/|2001\/XMLSchema(#\w+)?)$/,
+  /^https:\/\/github\.com\/mermaid-js\/mermaid\/(issues|releases\/tag\/v[\d.]+)$/,
+  /^https:\/\/chevrotain\.io\/docs\/[\w./-]+\.html(#[\w-]+)?$/,
+  /^https:\/\/github\.com\/chevrotain\/chevrotain\/issues(\/\d+(#issuecomment-\d+)?)?$/,
+  /^https:\/\/en\.wikipedia\.org\/wiki\/LL_parser#Left_factoring$/,
+  /^https:\/\/langium\.org\/docs\/reference\/configuration-services\/(#[\w-]+)?$/,
+  /^https:\/\/github\.com\/markedjs\/marked$/,
+  /^https:\/\/rolldown\.rs\/in-depth\/bundling-cjs(#[\w-]+)?$/,
+  /^https?:\/\/(www\.eclipse\.org\/(emf\/200[23]\/(Ecore|XMLType)|elk\/ElkGraph)|\/org\/eclipse\/emf\/ecore\/util\/ExtendedMetaData)$/,
 ]
 const urlPattern = /\bhttps?:\/\/[^\s"'`<>)\\]+/g
 const textFile = /\.(html|js|css|svg|json|txt|webmanifest)$/
