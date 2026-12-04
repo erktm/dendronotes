@@ -39,6 +39,7 @@ which a test keeps in sync with the server.
 | `POST /api/somas/{soma}/files/{path}`   | Upload a file (raw body; `?unique=1` avoids name clashes) |
 | `GET /api/somas/{soma}/search?q=`       | Full-text search (words, "phrases", #tags)           |
 | `GET /api/somas/{soma}/backlinks/{path}` | Notes with synapses to a note                       |
+| `GET /api/somas/{soma}/mentions/{path}` | Notes that name a note as plain text without a synapse to it; `POST` turns one mention into a synapse (writer) |
 | `GET /api/somas/{soma}/tags`            | All tags with their number of notes                  |
 | `GET /api/somas/{soma}/graph`           | All notes and the synapses between them              |
 | `GET /api/somas/{soma}/events`          | Live updates (Server-Sent Events)                    |

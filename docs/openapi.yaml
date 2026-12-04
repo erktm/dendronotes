@@ -1501,6 +1501,78 @@ paths:
                   backlinks: { type: array, items: { $ref: "#/components/schemas/Backlink" } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/somas/{soma}/mentions/{path}:
+    parameters:
+      - $ref: "#/components/parameters/soma"
+      - $ref: "#/components/parameters/path"
+    get:
+      summary: Notes that mention this note as plain text without a synapse to it ("Unlinked mentions")
+      description: >
+        A mention is the note's title or an alias from its front matter
+        (`aliases`, `alias`) as whole words, compared without regard to case.
+        Front matter, code, synapses, links of any kind, HTML and tags are not
+        plain text. Notes that already have a synapse to this note (its
+        backlinks) and the note itself are left out.
+      responses:
+        "200":
+          description: >
+            Mentioning notes in path order, at most 100 with at most 20 mentions
+            each; `complete` is false when some were left out or the index is
+            still being built.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mentions, complete]
+                properties:
+                  mentions: { type: array, items: { $ref: "#/components/schemas/MentionNote" } }
+                  complete: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Turn one mention of this note into a synapse (writer)
+      description: >
+        Names the mention as listed. Pending edits of the mentioning note are
+        saved first; if its line is no longer `raw`, nothing is written. The
+        mention becomes `[[Name]]`, or `[[Name|as written]]` where the text
+        differs; with the folder where the name alone leads to another note,
+        and as a Markdown link where no wiki link fits (an alias in a table
+        row, a name with "|" or "#"). The change is kept in the history
+        (reason `link`); open editors take it up like a change made elsewhere.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note, line, occurrence, text, raw]
+              properties:
+                note: { type: string, description: The mentioning note. }
+                line: { type: integer, description: 0-based line. }
+                occurrence: { type: integer, description: Which mention in that line, from 0. }
+                text: { type: string, description: The mention as written. }
+                raw: { type: string, description: The whole line as listed. }
+      responses:
+        "200":
+          description: The mentioning note's new version and the synapse written.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, etag, size, mtime, synapse]
+                properties:
+                  path: { type: string }
+                  etag: { type: string }
+                  size: { type: integer }
+                  mtime: { type: integer }
+                  synapse: { type: string, example: "[[Garden plan|garden plan]]" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: The line or the mention changed (`mention_changed`); load the mentions again. }
+        "412": { description: The note changed while it was written (`conflict`); try again. }
+        "422": { description: No synapse fits there (`cannot_link`), for example a name with brackets. }
   /api/somas/{soma}/tags:
     parameters:
       - $ref: "#/components/parameters/soma"
@@ -2341,8 +2413,8 @@ components:
             builtin_group, directory_group, name_taken, directory_unavailable,
             account_not_allowed, owner_required, folder_missing, invalid_comment,
             not_author, not_a_thread, token_not_allowed, invalid_scope,
-            invalid_expiry, too_many_tokens,
-            version_mismatch, invalid_update, shutting_down, internal_error.
+            invalid_expiry, too_many_tokens, invalid_mention, mention_changed,
+            cannot_link, version_mismatch, invalid_update, shutting_down, internal_error.
     Readiness:
       type: object
       properties:
@@ -2651,6 +2723,25 @@ components:
               line: { type: integer, description: 0-based line in the referring note }
               context: { type: string, description: That line, shortened. }
               embed: { type: boolean }
+    MentionNote:
+      type: object
+      required: [path, mentions]
+      properties:
+        path: { type: string }
+        readOnly: { type: boolean, description: A symbolic link; its mentions cannot be linked. }
+        mentions:
+          type: array
+          items:
+            type: object
+            required: [line, occurrence, text, raw, context]
+            properties:
+              line: { type: integer, description: 0-based line in the mentioning note }
+              occurrence: { type: integer, description: Which mention in that line, from 0 }
+              text: { type: string, description: The mention as written. }
+              raw: { type: string, description: The whole line. }
+              context:
+                type: string
+                description: The line around the mention, shortened; the mention enclosed in U+0002 … U+0003.
     Change:
       type: object
       required: [tree, notes, removed]

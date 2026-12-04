@@ -35,6 +35,7 @@ const (
 	ReasonOutside = "outside" // changed outside dendronotes
 	ReasonRelink  = "relink"  // synapses rewritten after a rename
 	ReasonRestore = "restore" // an earlier version restored
+	ReasonLink    = "link"    // mentions of other notes turned into synapses
 )
 
 // Session is how long saves by the same people count as one version.
@@ -122,8 +123,8 @@ func (h *Store) Close() error {
 }
 
 // Record stores content as the newest version of path. Unchanged content is
-// skipped; an edit by the same people within Session of the newest version's
-// start replaces it.
+// skipped; an edit (or a linked mention) by the same people within Session
+// of the newest version's start, for the same reason, replaces it.
 func (h *Store) Record(ctx context.Context, path string, content []byte, authors []int64, reason string) error {
 	return h.record(ctx, path, content, authors, reason, 0)
 }
@@ -166,7 +167,7 @@ func (h *Store) record(ctx context.Context, path string, content []byte, authors
 		return err
 	case lastHash == hash:
 		return nil // nothing new
-	case reason == ReasonEdit && last == ReasonEdit && lastWho == string(who) && now-lastStarted < Session.Milliseconds():
+	case (reason == ReasonEdit || reason == ReasonLink) && last == reason && lastWho == string(who) && now-lastStarted < Session.Milliseconds():
 		_, err = tx.ExecContext(ctx, `UPDATE versions SET at = ?, size = ?, hash = ?, content = ? WHERE id = ?`,
 			now, len(content), hash, packed, lastID)
 		if err != nil {
