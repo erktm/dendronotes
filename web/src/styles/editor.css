@@ -293,6 +293,17 @@
   color: var(--code-property);
 }
 
+/* --- Properties (the front matter; the form is Properties.svelte) -------- */
+
+.cm-properties {
+  cursor: default;
+}
+.cm-line.cm-frontmatter {
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
 /* --- Note title (the file name above the text, as in Obsidian) ---------- */
 
 .note-title {

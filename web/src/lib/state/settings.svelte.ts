@@ -13,6 +13,7 @@ const KEY = 'dendronotes.settings'
 interface Stored {
   livePreview: boolean
   vim: boolean
+  propertiesText: boolean
   readableWidth: boolean
   noteFont: NoteFont
   theme: ThemeChoice
@@ -30,6 +31,7 @@ interface Stored {
 const DEFAULTS: Stored = {
   livePreview: true,
   vim: false,
+  propertiesText: false,
   readableWidth: true,
   noteFont: 'sans',
   theme: 'system',
@@ -55,6 +57,7 @@ function load(): Stored {
     return {
       livePreview: bool('livePreview'),
       vim: bool('vim'),
+      propertiesText: bool('propertiesText'),
       readableWidth: bool('readableWidth'),
       noteFont: pick('noteFont', ['sans', 'serif'] as const),
       theme: pick('theme', ['system', 'light', 'dark'] as const),
@@ -76,6 +79,7 @@ function load(): Stored {
 class Settings {
   livePreview: boolean
   vim: boolean
+  propertiesText: boolean
   readableWidth: boolean
   noteFont: NoteFont
   theme: ThemeChoice
@@ -93,6 +97,7 @@ class Settings {
     const s = load()
     this.livePreview = $state(s.livePreview)
     this.vim = $state(s.vim)
+    this.propertiesText = $state(s.propertiesText)
     this.readableWidth = $state(s.readableWidth)
     this.noteFont = $state(s.noteFont)
     this.theme = $state(s.theme)
@@ -111,6 +116,7 @@ class Settings {
         const snapshot: Stored = {
           livePreview: this.livePreview,
           vim: this.vim,
+          propertiesText: this.propertiesText,
           readableWidth: this.readableWidth,
           noteFont: this.noteFont,
           theme: this.theme,

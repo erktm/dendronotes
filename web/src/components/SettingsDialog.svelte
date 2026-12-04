@@ -49,6 +49,10 @@
       <input id="set-vim" class="switch" type="checkbox" role="switch" bind:checked={settings.vim} />
     </div>
     <div class="setting">
+      <label for="set-properties">{strings.settings.propertiesText}<span class="desc">{strings.settings.propertiesTextDesc}</span></label>
+      <input id="set-properties" class="switch" type="checkbox" role="switch" bind:checked={settings.propertiesText} />
+    </div>
+    <div class="setting">
       <label for="set-readable">{strings.settings.readable}<span class="desc">{strings.settings.readableDesc}</span></label>
       <input id="set-readable" class="switch" type="checkbox" role="switch" bind:checked={settings.readableWidth} />
     </div>

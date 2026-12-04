@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { mount, onMount, unmount, untrack } from 'svelte'
   import { collab } from '@codemirror/collab'
   import { createEditor, type EditorHandle } from '../lib/editor/setup'
   import { readNote } from '../lib/api/soma'
@@ -17,7 +17,10 @@
   import { router } from '../lib/router.svelte'
   import ContextMenu, { type MenuItem } from './ContextMenu.svelte'
   import Icon from './Icon.svelte'
+  import Properties from './Properties.svelte'
   import type { InsertKind } from '../lib/editor/markdownInsert'
+  import { editProperties, readFrontMatter } from '../lib/frontmatter'
+  import { PropertiesModel } from '../lib/properties.svelte'
 
   /** visible: false while the reading view is shown (the editor stays open). */
   let { session, visible = true }: { session: NoteSession; visible?: boolean } = $props()
@@ -51,6 +54,36 @@
     view.focus()
   }
 
+  // The properties form above the text; its changes are edits of this document.
+  const propsModel = new PropertiesModel({
+    apply: (edit) => {
+      const view = handle?.view
+      if (!view || view.state.readOnly) return false
+      const changes = editProperties(view.state.doc.toString(), edit)
+      if (!changes) return false
+      if (changes.length) view.dispatch({ changes, userEvent: 'input.properties' })
+      return true
+    },
+    toast: (text) => app.toast(text),
+    searchTag: (tag) => app.openSearch(`#${tag}`),
+    openSynapse: (target) => void app.openSynapse(target, false, session.path),
+    resolve: (target) => app.resolveSynapse(target, false, session.path),
+    setText: (on) => (settings.propertiesText = on),
+    addingChanged: (on) => handle?.setPropertiesAdding(on),
+  })
+
+  /** "Add property": opens a new row in the form (and the form, in a note without one). */
+  function addProperty() {
+    menu = null
+    if (propsModel.fm && !propsModel.fm.properties) {
+      app.toast(strings.properties.unreadable, 'info')
+      return
+    }
+    settings.propertiesText = false
+    propsModel.startAdding()
+    handle?.view.scrollDOM.scrollTo({ top: 0 })
+  }
+
   const blocks: [InsertKind, MenuItem['icon']][] = [
     ['bullet', 'list-bullet'],
     ['numbered', 'list-numbered'],
@@ -67,6 +100,7 @@
     if (!empty) items.push({ label: m.cut, icon: 'cut', separator: true, action: () => void clipboard('cut') })
     if (!empty) items.push({ label: m.copy, icon: 'copy', action: () => void clipboard('copy') })
     items.push({ label: m.paste, icon: 'paste', separator: empty, action: () => void clipboard('paste') })
+    items.push({ label: m.addProperty, icon: 'plus', separator: true, action: addProperty })
     items.push({ label: m.cheatSheet, icon: 'book', separator: true, action: () => router.goTutorials('markdown') })
     return items
   })
@@ -74,6 +108,9 @@
   onMount(() => {
     if (!host) return
     const s = session
+    propsModel.readOnly = s.readOnly
+    propsModel.asText = settings.propertiesText
+    propsModel.fm = readFrontMatter(s.content)
     const editor = createEditor(host, {
       doc: s.content,
       collab: collab({ startVersion: s.startVersion, clientID: s.clientID }),
@@ -100,6 +137,14 @@
       onVimMode: (mode) => (editorStatus.vimMode = mode),
       onFiles: (files, pos) => void embedFiles(files, pos),
       onContextMenu: (x, y) => (menu = { x, y }),
+      properties: {
+        mount: (target) => {
+          const form = mount(Properties, { target, props: { model: propsModel, inEditor: true } })
+          return () => void unmount(form)
+        },
+        changed: (fm) => (propsModel.fm = fm),
+      },
+      propertiesText: settings.propertiesText,
       comments: {
         label: strings.comments.add,
         comment: (from, to) => {
@@ -182,6 +227,12 @@
 
   $effect(() => {
     handle?.setReadOnly(session.readOnly)
+    propsModel.readOnly = session.readOnly
+  })
+
+  $effect(() => {
+    propsModel.asText = settings.propertiesText
+    handle?.setPropertiesText(settings.propertiesText)
   })
 
   // The title above the text; editing it renames the note (editors only).
