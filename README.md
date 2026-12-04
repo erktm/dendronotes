@@ -49,7 +49,8 @@ Kubernetes, also in an air gap.
 - **Accounts and sharing**: every account has its own somas, shared with people and groups in
   five roles; sign-in with passwords, Keycloak or another OpenID Connect provider, Active
   Directory / LDAP, or an authenticating proxy; personal API tokens.
-- **Operation**: administration area, audit log, backups while running, Prometheus metrics,
+- **Operation**: administration area, audit log, backups while running (nightly with the Helm
+  chart), Prometheus metrics,
   reproducible images, SBOM and vulnerability statements with every release.
 
 ## Screenshots

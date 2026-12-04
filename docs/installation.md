@@ -217,6 +217,35 @@ adds the Prometheus port and a Service `dendronotes-metrics`. All values are doc
 Behind a registry mirror or with an image of your own, set `image.repository` and, if it needs
 credentials, `imagePullSecrets`.
 
+### Nightly backups
+
+`backup.enabled: true` adds a CronJob `dendronotes-backup` and a PersistentVolumeClaim
+`dendronotes-backups` (kept on uninstall). Every run writes a folder `dendronotes-<UTC time>`
+with `state.zip` (`dendronotes backup`, see [Operation](#operation)), `somas.tar.gz` and
+`SHA256SUMS`, and keeps the newest `backup.keep` folders. The job uses the server's image, so
+both always have the same version; it runs on the node of the server pod, where ReadWriteOnce
+volumes are attached, and a NetworkPolicy gives it no network at all.
+
+```yaml
+backup:
+  enabled: true
+  schedule: "30 2 * * *"
+  timeZone: Europe/Berlin
+  keep: 14
+persistence:
+  backups:
+    storageClass: longhorn
+```
+
+Copy that volume off the cluster as well, for example with your storage's backups. Longhorn's
+recurring jobs skip detached volumes unless `allow-recurring-job-while-volume-detached` is on;
+`backup.mountInServer: true` mounts the volume read-only in the server pod, so it stays
+attached. To run a backup right away:
+
+```bash
+kubectl -n dendronotes create job --from=cronjob/dendronotes-backup dendronotes-backup-now
+```
+
 ## Reverse proxy
 
 dendronotes speaks plain HTTP; TLS belongs to the proxy, ingress or gateway in front of it.
@@ -315,9 +344,18 @@ are written while running, so copy them consistently: *Admin → Server → Down
 docker exec dendronotes dendronotes backup /data/backup-$(date +%F).zip
 ```
 
-Both make a ZIP of consistent copies while dendronotes keeps running; to restore, stop it and
-unpack the ZIP into `/data`. The somas directory is plain files: back it up as such (or use
-volume snapshots for everything). Before a new release changes the database format,
+Both make a ZIP of consistent copies while dendronotes keeps running. The somas directory is
+plain files: back it up as such (or use volume snapshots for everything). The Helm chart does
+both every night with [`backup.enabled`](#nightly-backups).
+
+To restore, stop dendronotes. In `/data` delete `state.db` together with `state.db-wal` and
+`state.db-shm`, the folder `history` and the folder `index`, then unpack the ZIP into `/data`
+(`manifest.json` only describes the backup and can go) and the somas into the somas directory.
+A leftover `-wal` file belongs to the old database and must not meet the restored one; the
+search indexes rebuild on start. On Kubernetes, scale the Deployment to 0 and do this in a
+helper pod that mounts the volumes and runs as UID 65532.
+
+Before a new release changes the database format,
 dendronotes copies `state.db` to `state.db.v<n>.bak`; it refuses to open a database written by
 a newer release.
 
