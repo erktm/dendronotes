@@ -25,6 +25,21 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   you need not know the syntax; Shift with a right-click keeps the browser's own menu.
 - **Title.** The note's name stands above the text. Editing it renames the note; synapses to
   it follow when the setting for that is on.
+- **Properties.** The front matter at the top of a note (the YAML between two `---` lines, as
+  Obsidian writes it) shows as a form below the title, in the editor and in the reading view.
+  Each field fits its value: text, a number, a checkbox, a date, a date with a time, or a list,
+  shown as chips (`tags` and `aliases` among them; Enter adds an item, Backspace in the empty
+  field removes the last one, and a tag opens the search for it). The icon in front of a
+  property changes its type, its name can be edited to rename it, × removes it, and "Add
+  property" adds one; in a note without front matter it is in the right-click menu of the
+  editor. Every change edits the note's text exactly where that property is: the order,
+  quotes and comments of everything else stay as they are, others editing the note see it at
+  once, and ⌘Z / Ctrl+Z undoes it. "Show as YAML" (or the setting "Show properties as YAML")
+  shows the front matter as text again. YAML the form cannot read safely (anchors, tags,
+  quoted text over several lines, a key used twice) always stays text, and a value the form
+  cannot hold, such as a nested map, appears as YAML in its row. Viewers and read-only notes
+  see the form without changing it. Nothing is written but the front matter itself, so notes
+  stay compatible with Obsidian.
 - **Code.** Code blocks name their language after the opening fence (` ```go `, ` ```python `)
   and are highlighted in the editor and the reading view.
 - **Export.** The download button in the top bar saves the note as Markdown with its title, or
