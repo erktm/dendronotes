@@ -47,7 +47,9 @@ paths:
       description: >
         A local account with a password is checked here. Otherwise, with
         DENDRONOTES_LDAP_URL set, the directory checks the password and the
-        account is created or updated from it (source `ldap`).
+        account is created or updated from it (source `ldap`). A local account
+        with two-factor sign-in gets no session yet but a challenge for
+        /api/auth/login/code.
       security: []
       requestBody:
         required: true
@@ -67,10 +69,16 @@ paths:
                 password: { type: string, maxLength: 1024 }
       responses:
         "200":
-          description: Signed in; the session cookie is set.
+          description: >
+            Signed in, the session cookie is set (Me); or, with two-factor
+            sign-in, the password was right and a code is needed next
+            (TwoFactorChallenge, no cookie).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Me" }
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Me"
+                  - $ref: "#/components/schemas/TwoFactorChallenge"
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403":
           description: Account disabled (`account_disabled`) or not in an allowed directory group (`account_not_allowed`).
@@ -80,6 +88,37 @@ paths:
           description: Too many attempts (`rate_limited`); see the Retry-After header.
         "503":
           description: The directory cannot be reached (`directory_unavailable`).
+  /api/auth/login/code:
+    post:
+      summary: Finish signing in with the code of the authenticator app or a recovery code
+      description: >
+        The challenge works for five minutes and up to five wrong codes. A
+        code of the app (six digits, 30 second steps, one step of drift either
+        way) works once; a recovery code is used up. Wrong codes are limited
+        per client IP and per account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge, code]
+              properties:
+                challenge: { type: string, description: From /api/auth/login. }
+                code: { type: string, description: Six digits, or a recovery code (dashes and case do not matter). }
+      responses:
+        "200":
+          description: Signed in; the session cookie is set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401":
+          description: Wrong code (`invalid_code`), or the challenge expired, was used up or is unknown (`challenge_expired`; sign in with the password again).
+        "404":
+          description: Not available in proxy mode (`not_available`).
+        "429":
+          description: Too many attempts (`rate_limited`); see the Retry-After header.
   /api/auth/logout:
     post:
       summary: Sign out
@@ -374,6 +413,109 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Error" }
+  /api/me/two-factor:
+    get:
+      summary: Your two-factor sign-in (never the secret; not for API tokens)
+      responses:
+        "200":
+          description: State.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available: { type: boolean, description: The account signs in with a password of its own here. }
+                  on: { type: boolean }
+                  since: { type: string, format: date-time }
+                  recoveryCodes: { type: integer, description: Recovery codes left unused. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/me/two-factor/setup:
+    post:
+      summary: Start turning on two-factor sign-in (password); the secret is shown this once
+      description: >
+        Makes a new secret that waits for its first code (a setup started
+        before is replaced). Errors not_local (400), wrong_password (403),
+        two_factor_on (409) and rate_limited (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [password], properties: { password: { type: string } } }
+      responses:
+        "200":
+          description: The secret for the authenticator app.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string, description: Base32 without padding, for typing into the app. }
+                  uri: { type: string, description: The otpauth:// address. }
+                  qr:
+                    type: object
+                    description: The QR code of uri as SVG path data of unit squares in a view box of size×size (quiet zone included).
+                    properties:
+                      size: { type: integer }
+                      path: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/me/two-factor/enable:
+    post:
+      summary: Turn on two-factor sign-in with the first code; the recovery codes are shown this once
+      description: >
+        Errors not_local (400), invalid_code (400), no_setup (409),
+        two_factor_on (409) and rate_limited (429). Sends a security notice by
+        e-mail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [code], properties: { code: { type: string } } }
+      responses:
+        "200": { description: On., content: { application/json: { schema: { $ref: "#/components/schemas/RecoveryCodes" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/me/two-factor/disable:
+    post:
+      summary: Turn off two-factor sign-in (password and a code or recovery code)
+      description: >
+        Errors wrong_password (403), invalid_code (403), two_factor_off (409)
+        and rate_limited (429). Sends a security notice by e-mail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+      responses:
+        "200": { description: Off. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/me/two-factor/recovery-codes:
+    post:
+      summary: Replace the recovery codes (password and a code or recovery code); the new ones are shown this once
+      description: >
+        The earlier codes stop working. Errors as for disable. Sends a
+        security notice by e-mail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+      responses:
+        "200": { description: New codes., content: { application/json: { schema: { $ref: "#/components/schemas/RecoveryCodes" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /api/me/tokens:
     get:
       summary: Your personal API tokens (never the tokens themselves)
@@ -2026,6 +2168,18 @@ paths:
       responses:
         "200": { description: How many were revoked., content: { application/json: { schema: { type: object, properties: { revoked: { type: integer } } } } } }
         "404": { $ref: "#/components/responses/Error" }
+  /api/admin/users/{id}/two-factor:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    delete:
+      summary: Turn off an account's two-factor sign-in (admin)
+      description: >
+        For someone who lost the app and the recovery codes; the account gets
+        a security notice by e-mail. two_factor_off (409) if it was off.
+      responses:
+        "200": { description: Off. }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/admin/somas:
     get:
       summary: All somas with owner, members, groups and size (admin)
@@ -2284,8 +2438,8 @@ components:
         A personal API token (dn_…), created in the profile. "read" tokens only
         read (GET); "write" tokens also change notes, folders and files. No
         token manages anything: administration, sharing, renaming or deleting
-        somas, the trash's final deletion, the account and its tokens answer
-        403 `token_not_allowed`. Wrong tokens answer 401, and after a few of
+        somas, the trash's final deletion, the account, its two-factor sign-in
+        and its tokens answer 403 `token_not_allowed`. Wrong tokens answer 401, and after a few of
         them 429.
   parameters:
     soma:
@@ -2341,7 +2495,8 @@ components:
             builtin_group, directory_group, name_taken, directory_unavailable,
             account_not_allowed, owner_required, folder_missing, invalid_comment,
             not_author, not_a_thread, token_not_allowed, invalid_scope,
-            invalid_expiry, too_many_tokens,
+            invalid_expiry, too_many_tokens, invalid_code, challenge_expired,
+            two_factor_on, two_factor_off, no_setup,
             version_mismatch, invalid_update, shutting_down, internal_error.
     Readiness:
       type: object
@@ -2377,6 +2532,25 @@ components:
         avatar: { $ref: "#/components/schemas/Avatar" }
         mailComments: { type: boolean }
         mailShares: { type: boolean }
+        twoFactor: { type: boolean, description: Signing in with the password also needs a code. }
+    TwoFactorChallenge:
+      type: object
+      properties:
+        twoFactor: { type: boolean, const: true }
+        challenge: { type: string, description: For /api/auth/login/code; works for five minutes. }
+    TwoFactorConfirm:
+      type: object
+      required: [password, code]
+      properties:
+        password: { type: string }
+        code: { type: string, description: Six digits of the app, or a recovery code. }
+    RecoveryCodes:
+      type: object
+      properties:
+        recoveryCodes:
+          type: array
+          items: { type: string, example: abcd-efgh-2345-ijkl }
+          description: Ten codes, each signs in once.
     ShownBanner:
       type: object
       properties:

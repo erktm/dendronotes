@@ -112,6 +112,7 @@ func TestRenderEveryKind(t *testing.T) {
 		},
 		How: "admin", TokenName: evil, Scope: "read", NewEmail: "new@example.org",
 		SetPasswordURL: "https://notes.example.org/reset-password#t", Expires: "7 days", Host: "smtp.example.org",
+		Change: "off",
 	}
 	for _, k := range Kinds {
 		m, err := r.Render(k, "anna@example.org", d)
@@ -138,6 +139,19 @@ func TestRenderEveryKind(t *testing.T) {
 	m, _ = r.Render(KindDigest, "anna@example.org", Data{Name: "Anna", Base: "https://x", Items: d.Items})
 	if m.Subject != "2 new comments for you" {
 		t.Errorf("digest subject %q", m.Subject)
+	}
+	for change, subject := range map[string]string{
+		"on":    "Two-factor sign-in is on for your dendronotes account",
+		"off":   "Two-factor sign-in is off for your dendronotes account",
+		"codes": "New recovery codes for your dendronotes account",
+	} {
+		m, _ := r.Render(KindTwoFactor, "anna@example.org", Data{Name: "Anna", Username: "anna", Base: "https://x", Change: change})
+		if m.Subject != subject || strings.Contains(m.Text, "administrator, turned") {
+			t.Errorf("two-factor %s: %q\n%s", change, m.Subject, m.Text)
+		}
+	}
+	if m, _ := r.Render(KindTwoFactor, "anna@example.org", Data{Name: "Anna", Username: "anna", Change: "off", Actor: "Ben"}); !strings.Contains(m.Text, "Ben, an administrator, turned off") {
+		t.Errorf("two-factor off by an admin:\n%s", m.Text)
 	}
 	if _, err := r.Render("nope", "a@example.org", d); err == nil {
 		t.Error("unknown kind rendered")

@@ -25,12 +25,13 @@ const (
 	KindTest            = "test"
 	KindSignupConfirm   = "signup-confirm"
 	KindSignupExists    = "signup-exists"
+	KindTwoFactor       = "two-factor"
 )
 
 // Kinds lists every kind (the renderer parses them all at start).
 var Kinds = []string{
 	KindShared, KindDigest, KindPasswordChanged, KindTokenCreated, KindEmailChanged, KindWelcome, KindReset, KindTest,
-	KindSignupConfirm, KindSignupExists,
+	KindSignupConfirm, KindSignupExists, KindTwoFactor,
 }
 
 // Data fills the templates. Common fields come first; the others belong to
@@ -52,6 +53,7 @@ type Data struct {
 	SetPasswordURL   string // welcome (optional)
 	Expires          string // welcome, reset, signup-confirm
 	Host             string // test
+	Change           string // two-factor: on, off or codes (new recovery codes)
 
 	Subject string // set by Render for the HTML title
 }

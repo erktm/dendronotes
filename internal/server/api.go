@@ -29,6 +29,7 @@ func (s *Server) routes() []route {
 		{"GET", "/readyz", s.handleReadyz, public},
 
 		{"POST", "/api/auth/login", s.auth.HandleLogin, public},
+		{"POST", "/api/auth/login/code", s.auth.HandleLoginCode, public},
 		{"GET", "/api/public/{token}", s.handlePublic, public},
 		{"GET", "/api/public/{token}/files/{path...}", s.handlePublicFile, public},
 		{"POST", "/api/auth/logout", s.auth.HandleLogout, public},
@@ -46,6 +47,11 @@ func (s *Server) routes() []route {
 
 		{"PATCH", "/api/me", s.handleUpdateProfile, signedIn},
 		{"POST", "/api/me/password", s.handleChangePassword, signedIn},
+		{"GET", "/api/me/two-factor", s.handleTwoFactor, signedIn},
+		{"POST", "/api/me/two-factor/setup", s.handleTwoFactorSetup, signedIn},
+		{"POST", "/api/me/two-factor/enable", s.handleTwoFactorEnable, signedIn},
+		{"POST", "/api/me/two-factor/disable", s.handleTwoFactorDisable, signedIn},
+		{"POST", "/api/me/two-factor/recovery-codes", s.handleTwoFactorRecoveryCodes, signedIn},
 		{"PUT", "/api/me/avatar", s.handleSetAvatar, signedIn},
 		{"PUT", "/api/me/avatar/photo", s.handleSetAvatarPhoto, signedIn},
 		{"DELETE", "/api/me/avatar/photo", s.handleRemoveAvatarPhoto, signedIn},
@@ -141,6 +147,7 @@ func (s *Server) routes() []route {
 		{"DELETE", "/api/admin/users/{id}", s.handleAdminDeleteUser, adminOnly},
 		{"DELETE", "/api/admin/users/{id}/sessions", s.handleAdminEndUserSessions, adminOnly},
 		{"DELETE", "/api/admin/users/{id}/tokens", s.handleAdminRevokeTokens, adminOnly},
+		{"DELETE", "/api/admin/users/{id}/two-factor", s.handleAdminDisableTwoFactor, adminOnly},
 		{"GET", "/api/admin/groups", s.handleAdminGroups, adminOnly},
 		{"POST", "/api/admin/groups", s.handleAdminCreateGroup, adminOnly},
 		{"PATCH", "/api/admin/groups/{id}", s.handleAdminRenameGroup, adminOnly},

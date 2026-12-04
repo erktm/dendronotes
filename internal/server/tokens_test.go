@@ -156,6 +156,10 @@ func TestTokenPolicyCoversRoutes(t *testing.T) {
 				if may {
 					t.Errorf("%s %s: tokens manage tokens", rt.method, rt.pattern)
 				}
+			case strings.HasPrefix(rt.pattern, "/api/me/two-factor"):
+				if may {
+					t.Errorf("%s %s: tokens reach the two-factor sign-in", rt.method, rt.pattern)
+				}
 			case scope == store.ScopeRead && rt.method != "GET" && rt.access != public:
 				if may {
 					t.Errorf("%s %s: read token may change", rt.method, rt.pattern)

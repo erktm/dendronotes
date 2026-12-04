@@ -98,6 +98,13 @@ func TestResetPasswordAndBackup(t *testing.T) {
 	if _, err := st.CreateSession(ctx, boss.ID, time.Hour, "", ""); err != nil {
 		t.Fatal(err)
 	}
+	// Locked out by a lost authenticator app.
+	if err := st.StartTwoFactor(ctx, boss.ID, []byte("secret")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EnableTwoFactor(ctx, boss.ID, 1, nil); err != nil {
+		t.Fatal(err)
+	}
 	st.Close()
 	os.Mkdir(filepath.Join(dir, "history"), 0o750)
 	h, err := history.Open(history.FileName(dir, "somaid0001"))
@@ -132,8 +139,11 @@ func TestResetPasswordAndBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, _ := st.UserByID(ctx, boss.ID)
-	if h, err := auth.ParseHash(u.PasswordHash); err != nil || !h.Verify("a long new password") || u.Disabled {
+	if h, err := auth.ParseHash(u.PasswordHash); err != nil || !h.Verify("a long new password") || u.Disabled || u.TwoFactor {
 		t.Errorf("after reset: %+v %v", u, err)
+	}
+	if !strings.Contains(out.String(), "Two-factor sign-in was turned off") {
+		t.Errorf("output %q", out.String())
 	}
 	if sessions, _ := st.Sessions(ctx); len(sessions) != 0 {
 		t.Errorf("sessions survived: %d", len(sessions))

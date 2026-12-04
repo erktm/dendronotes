@@ -34,7 +34,8 @@ func openState(getenv func(string) string) (*store.Store, error) {
 }
 
 // resetPassword sets a new password for a local account (by default the
-// admin account), enables it and ends its sessions.
+// admin account), enables it, turns its two-factor sign-in off and ends its
+// sessions: the way back in for someone locked out.
 func resetPassword(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "error:", err)
@@ -87,7 +88,17 @@ func resetPassword(args []string, getenv func(string) string, stdin io.Reader, s
 		return fail(err)
 	}
 	st.Audit(ctx, store.AuditEntry{Actor: "command line", Action: "user.password.reset", Target: u.Username})
+	twoFactor, err := st.DisableTwoFactor(ctx, u.ID)
+	if err != nil {
+		return fail(err)
+	}
+	if twoFactor {
+		st.Audit(ctx, store.AuditEntry{Actor: "command line", Action: "user.two_factor.off", Target: u.Username})
+	}
 	fmt.Fprintf(stdout, "The password of %s was set; the account is enabled and signed out everywhere.\n", u.Username)
+	if twoFactor {
+		fmt.Fprintln(stdout, "Two-factor sign-in was turned off; it can be turned on again in the profile.")
+	}
 	return 0
 }
 
