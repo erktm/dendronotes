@@ -295,6 +295,97 @@ function purify(): typeof DOMPurify {
   return p
 }
 
+// --- Diagrams ------------------------------------------------------------------
+// Mermaid diagrams (lib/mermaid.ts) come back as SVG markup built from note
+// content, so they are sanitized here too: SVG elements only, no scripts,
+// style sheets, foreign content, pictures or links, and references only to
+// ids within the drawing. Style attributes go; the few properties that shape
+// the layout (font size, anchors, line widths) become presentation
+// attributes, which the CSP allows. Colors never survive: the style sheet
+// (styles/diagrams.css) takes them from the palette.
+
+/** Style properties kept as presentation attributes, with their allowed values. */
+const DIAGRAM_PROPS: Record<string, RegExp> = {
+  'font-size': /^\d{1,3}(\.\d+)?(px|em|rem|pt|%)?$/,
+  'font-weight': /^(normal|bold|bolder|lighter|[1-9]00)$/,
+  'font-style': /^(normal|italic|oblique)$/,
+  'text-anchor': /^(start|middle|end)$/,
+  'dominant-baseline': /^(auto|middle|central|hanging|alphabetic|text-before-edge|text-after-edge|mathematical|ideographic)$/,
+  'alignment-baseline': /^(auto|middle|central|hanging|alphabetic|before-edge|after-edge|baseline|mathematical|ideographic)$/,
+  'stroke-width': /^\d{1,3}(\.\d+)?(px)?$/,
+  'stroke-dasharray': /^(none|[\d.]{1,6}(px)?([ ,]+[\d.]{1,6}(px)?){0,7})$/,
+  'stroke-linecap': /^(butt|round|square)$/,
+  'stroke-linejoin': /^(miter|round|bevel)$/,
+  opacity: /^(0|1|0?\.\d+)$/,
+  'fill-opacity': /^(0|1|0?\.\d+)$/,
+  'stroke-opacity': /^(0|1|0?\.\d+)$/,
+  // Only "none": whether a shape is filled or outlined is layout, its color is not.
+  fill: /^none$/,
+  stroke: /^none$/,
+  display: /^none$/,
+}
+const LOCAL_REF = /^#[\w.:-]{1,200}$/
+const URL_REF = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi
+
+/**
+ * Replaces an element's style attribute by presentation attributes for the
+ * properties above (values checked, colors left out).
+ */
+export function styleToAttributes(el: Element): void {
+  const style = el.getAttribute('style')
+  if (style === null) return
+  el.removeAttribute('style')
+  for (const decl of style.split(';')) {
+    const colon = decl.indexOf(':')
+    if (colon < 0) continue
+    const prop = decl.slice(0, colon).trim().toLowerCase()
+    const value = decl.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase()
+    if (DIAGRAM_PROPS[prop]?.test(value) && !el.hasAttribute(prop)) el.setAttribute(prop, value)
+  }
+}
+
+let diagramPurifier: typeof DOMPurify | null = null
+
+/** A separate DOMPurify instance for diagrams: its hooks only fit SVG. */
+function diagramPurify(): typeof DOMPurify {
+  if (diagramPurifier) return diagramPurifier
+  const p = DOMPurify(window)
+  p.addHook('beforeSanitizeAttributes', (node) => {
+    if (node.nodeType === Node.ELEMENT_NODE) styleToAttributes(node as Element)
+  })
+  p.addHook('uponSanitizeAttribute', (_node, data) => {
+    const value = data.attrValue.trim()
+    if (data.attrName === 'href' || data.attrName === 'xlink:href') {
+      if (!LOCAL_REF.test(value)) data.keepAttr = false
+      return
+    }
+    // Markers, clips, gradients: only references within the drawing.
+    if (/url\s*\(/i.test(value)) {
+      const refs = [...value.matchAll(URL_REF)]
+      const count = value.match(/url\s*\(/gi)?.length ?? 0
+      if (refs.length !== count || !refs.every((m) => LOCAL_REF.test(m[2]!.trim()))) data.keepAttr = false
+    }
+  })
+  diagramPurifier = p
+  return p
+}
+
+/** Sanitizes the SVG of a diagram; null when nothing usable is left. */
+export function sanitizeDiagram(svg: string): SVGSVGElement | null {
+  const p = diagramPurify()
+  if (!p.isSupported) return null
+  const fragment = p.sanitize(svg, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    // DOMPurify's SVG profile has no <use> either: references stay markers, clips and fills.
+    FORBID_TAGS: ['style', 'script', 'foreignObject', 'image', 'feImage', 'a', 'animate', 'set', 'animateMotion', 'animateTransform'],
+    FORBID_ATTR: ['style', 'src', 'srcset'],
+    ADD_FORBID_CONTENTS: ['foreignObject'],
+    RETURN_DOM_FRAGMENT: true,
+  })
+  const root = fragment.firstElementChild
+  return fragment.childElementCount === 1 && root?.localName === 'svg' ? (root as SVGSVGElement) : null
+}
+
 /** Renders note Markdown to sanitized HTML for the reading view. */
 export function renderMarkdown(src: string, ctx: RenderContext): string {
   const p = purify()

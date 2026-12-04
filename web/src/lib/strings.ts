@@ -151,6 +151,9 @@ export const strings = {
     embedTooDeep: 'Embedded too deeply – open the note to read it.',
     embedMissing: (name: string) => `“${name}” could not be loaded.`,
     openFile: (name: string) => `Open ${name}`,
+    diagram: 'Diagram',
+    diagramError: (message: string) => `This diagram has an error: ${message}`,
+    diagramFailed: 'This diagram could not be drawn.',
   },
   files: {
     upload: 'Upload files',
@@ -1039,6 +1042,7 @@ export const strings = {
           ['- [ ] task', 'A task; - [x] is done'],
           ['> quote', 'A quote'],
           ['```go', 'A code block in a language, closed by ``` on its own line'],
+          ['```mermaid', 'A diagram drawn from text: flowchart, sequence and more'],
           ['| a | b |', 'A table: a row of cells, then | --- | --- | below the first'],
           ['---', 'A horizontal line'],
           ['[text](address)', 'A link to a web page (its address) or a file'],

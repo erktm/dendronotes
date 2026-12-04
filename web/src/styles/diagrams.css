@@ -1,0 +1,352 @@
+/*
+ * Mermaid diagrams (lib/diagrams.ts, lib/mermaid.ts). The SVG carries no
+ * colors of its own (its style attributes and style sheet are removed), so
+ * everything here comes from the palette tokens: a diagram follows the
+ * palette, light and dark, without being drawn again. Selectors follow the
+ * class names Mermaid gives its parts. Rules respect fill="none" and
+ * stroke="none" where Mermaid set them (outlines and invisible helpers).
+ */
+
+.dn-diagram {
+  --dg-text: var(--text);
+  --dg-muted: var(--text-muted);
+  --dg-fill: color-mix(in srgb, var(--accent) 7%, var(--bg-raised));
+  --dg-stroke: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  --dg-line: var(--text-muted);
+  --dg-soft: color-mix(in srgb, var(--accent) 4%, var(--bg-sunken));
+  --dg-soft-line: var(--line-strong);
+  --dg-bg: var(--bg);
+  --dg-note: var(--warn-soft);
+  --dg-note-line: color-mix(in srgb, var(--warn) 60%, var(--line-strong));
+
+  margin: 0 0 0.9em;
+  font-family: var(--font-ui);
+}
+.dn-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  color: var(--dg-text);
+  font-family: var(--font-ui);
+}
+
+/* Where Mermaid lays diagrams out: in the page (it measures text), unseen.
+   About as wide as the reading column, for diagrams that fill the width (Gantt). */
+.dn-diagram-host {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 640px;
+  margin: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dn-diagram-error {
+  margin: 0;
+  color: var(--err);
+  font-size: var(--text-sm);
+}
+
+/* --- Every diagram ---------------------------------------------------------- */
+
+.dn-diagram svg :is(text, tspan) {
+  fill: var(--dg-text);
+  stroke: none;
+  font-family: var(--font-ui);
+}
+.dn-diagram svg :is(rect, circle, ellipse, polygon):not([fill='none']) {
+  fill: var(--dg-fill);
+}
+.dn-diagram svg :is(rect, circle, ellipse, polygon, path, line, polyline):not([stroke='none']) {
+  stroke: var(--dg-stroke);
+}
+.dn-diagram svg :is(path, polyline) {
+  fill: none;
+}
+.dn-diagram svg line {
+  stroke: var(--dg-line);
+}
+/* Mermaid's shadows and gradients carry its own colors. */
+.dn-diagram svg [filter] {
+  filter: none;
+}
+.dn-diagram svg stop {
+  stop-color: var(--dg-fill);
+}
+
+/* Arrow heads and other markers: drawn in the line color. */
+.dn-diagram svg marker :is(path, polygon, circle):not([fill='none']) {
+  fill: var(--dg-line);
+}
+.dn-diagram svg marker :is(path, polygon, circle, line):not([stroke='none']) {
+  stroke: var(--dg-line);
+}
+/* Hollow heads (class diagrams: aggregation, extension, lollipop; ER circles). */
+.dn-diagram svg :is(marker.aggregation, marker.extension, marker.lollipop, marker.er) :is(path, polygon, circle) {
+  fill: var(--dg-bg);
+}
+/* ER cardinalities are open strokes. */
+.dn-diagram svg marker.er path {
+  fill: none;
+}
+
+/* Layout Mermaid keeps in its own style sheet (left out): alignment, line patterns. */
+/* Only flowcharts center node labels this way; class, state and ER diagrams place them. */
+.dn-diagram svg[aria-roledescription^='flowchart'] :is(.node, .rough-node) .label text,
+.dn-diagram svg :is(.titleText, .flowchartTitleText, .statediagramTitleText, .classTitleText, .pieTitleText, .taskText, .vertText) {
+  text-anchor: middle;
+}
+.dn-diagram svg :is(.sectionTitle, .taskTextOutsideRight) {
+  text-anchor: start;
+}
+.dn-diagram svg .taskTextOutsideLeft {
+  text-anchor: end;
+}
+.dn-diagram svg :is(.titleText, .flowchartTitleText, .statediagramTitleText, .classTitleText) {
+  font-size: 18px;
+}
+.dn-diagram svg .edge-thickness-thick {
+  stroke-width: 3.5px;
+}
+.dn-diagram svg .edge-thickness-invisible {
+  stroke-width: 0;
+}
+.dn-diagram svg .edge-pattern-solid {
+  stroke-dasharray: 0;
+}
+.dn-diagram svg .edge-pattern-dashed {
+  stroke-dasharray: 3;
+}
+.dn-diagram svg .edge-pattern-dotted {
+  stroke-dasharray: 2;
+}
+.dn-diagram svg :is(.messageLine0, .messageLine1) {
+  stroke-width: 1.5;
+}
+.dn-diagram svg .messageLine1,
+.dn-diagram svg .loopLine {
+  stroke-dasharray: 2, 2;
+}
+.dn-diagram svg .dashed-line {
+  stroke-dasharray: 3;
+}
+.dn-diagram svg .dotted-line {
+  stroke-dasharray: 1 2;
+}
+.dn-diagram svg .note-edge {
+  stroke-dasharray: 5;
+}
+.dn-diagram svg .statediagram-state rect.divider {
+  stroke-dasharray: 10, 10;
+}
+.dn-diagram svg :is(.classTitle, .state-title) {
+  font-weight: 700;
+}
+
+/* Titles and labels on the page background. */
+.dn-diagram svg :is(.titleText, .flowchartTitleText, .statediagramTitleText, .pieTitleText) {
+  fill: var(--dg-text);
+  font-weight: 600;
+}
+
+/* --- Flowcharts, state, class and ER diagrams --------------------------------- */
+
+.dn-diagram svg .node :is(rect, circle, ellipse, polygon, path):not([fill='none']),
+.dn-diagram svg :is(.label-container, .entityBox) {
+  fill: var(--dg-fill);
+  stroke: var(--dg-stroke);
+}
+.dn-diagram svg :is(.flowchart-link, .edgePaths .path, .relation, .transition, .relationshipLine) {
+  fill: none;
+  stroke: var(--dg-line);
+}
+.dn-diagram svg :is(.edgeLabel, .labelBkg) :is(rect, .background) {
+  fill: var(--dg-bg);
+  stroke: none;
+}
+.dn-diagram svg .edgeLabel :is(text, tspan) {
+  fill: var(--dg-muted);
+}
+.dn-diagram svg .cluster :is(rect, polygon) {
+  fill: var(--dg-soft);
+  stroke: var(--dg-soft-line);
+}
+.dn-diagram svg .cluster-label .background {
+  fill: none;
+  stroke: none;
+}
+.dn-diagram svg :is(.cluster-label, .cluster) :is(text, tspan) {
+  fill: var(--dg-muted);
+}
+.dn-diagram svg :is(.divider, g.classGroup line, .statediagram-state .divider) {
+  stroke: var(--dg-stroke);
+}
+.dn-diagram svg :is(circle.state-start, .fork-join, .end-state-inner) {
+  fill: var(--dg-line);
+  stroke: var(--dg-line);
+}
+.dn-diagram svg circle.state-end {
+  fill: var(--dg-bg);
+  stroke: var(--dg-line);
+}
+.dn-diagram svg .note-cluster rect {
+  fill: none;
+  stroke: none;
+}
+.dn-diagram svg :is(.statediagram-note, .note-node, .state-note) :is(rect, path, polygon) {
+  fill: var(--dg-note);
+  stroke: var(--dg-note-line);
+}
+.dn-diagram svg .relationshipLabelBox {
+  fill: var(--dg-bg);
+  stroke: none;
+}
+
+/* --- Sequence diagrams ------------------------------------------------------- */
+
+.dn-diagram svg rect.actor,
+.dn-diagram svg .actor-man :is(circle, line) {
+  fill: var(--dg-fill);
+  stroke: var(--dg-stroke);
+}
+.dn-diagram svg .actor-line {
+  stroke: var(--dg-soft-line);
+}
+.dn-diagram svg :is(.messageLine0, .messageLine1) {
+  fill: none;
+  stroke: var(--dg-line);
+}
+.dn-diagram svg .messageText {
+  fill: var(--dg-text);
+}
+/* The numbers' circle is a marker on an invisible line; its width scales it. */
+.dn-diagram svg line[marker-start*='-sequencenumber)'] {
+  stroke-width: 2px;
+}
+.dn-diagram svg [id$='-sequencenumber'] circle {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.dn-diagram svg text.sequenceNumber {
+  fill: var(--on-accent);
+  font-size: 11px;
+}
+.dn-diagram svg :is(.labelBox, .activation0, .activation1, .activation2) {
+  fill: var(--dg-soft);
+  stroke: var(--dg-soft-line);
+}
+.dn-diagram svg .loopLine {
+  fill: var(--dg-soft-line);
+  stroke: var(--dg-soft-line);
+}
+.dn-diagram svg :is(.labelText, .loopText, .sectionTitle, .labelText > tspan, .loopText > tspan) {
+  fill: var(--dg-muted);
+}
+.dn-diagram svg rect.note {
+  fill: var(--dg-note);
+  stroke: var(--dg-note-line);
+}
+.dn-diagram svg rect.rect {
+  fill: var(--dg-soft);
+  stroke: none;
+}
+
+/* --- Gantt charts ------------------------------------------------------------ */
+
+.dn-diagram svg :is(.section0, .section2) {
+  fill: var(--dg-soft);
+  stroke: none;
+}
+.dn-diagram svg :is(.section1, .section3) {
+  fill: transparent;
+  stroke: none;
+}
+.dn-diagram svg .grid .tick line {
+  stroke: var(--line);
+}
+.dn-diagram svg .grid path {
+  stroke: none;
+}
+.dn-diagram svg .grid .tick text {
+  fill: var(--dg-muted);
+}
+.dn-diagram svg rect:is(.task0, .task1, .task2, .task3) {
+  fill: var(--dg-fill);
+  stroke: var(--dg-stroke);
+}
+.dn-diagram svg rect:is(.active0, .active1, .active2, .active3) {
+  fill: color-mix(in srgb, var(--accent) 22%, var(--bg-raised));
+  stroke: var(--accent);
+}
+.dn-diagram svg rect:is(.done0, .done1, .done2, .done3) {
+  fill: var(--bg-sunken);
+  stroke: var(--line-strong);
+}
+.dn-diagram svg rect:is(.crit0, .crit1, .crit2, .crit3, .activeCrit0, .activeCrit1, .activeCrit2, .activeCrit3, .doneCrit0, .doneCrit1, .doneCrit2, .doneCrit3) {
+  stroke: var(--err);
+}
+.dn-diagram svg .today {
+  stroke: var(--accent-2);
+  fill: none;
+}
+
+/* --- Pie charts -------------------------------------------------------------- */
+
+.dn-diagram svg .pieCircle {
+  stroke: var(--dg-bg);
+  stroke-width: 2px;
+}
+.dn-diagram svg .pieOuterCircle {
+  fill: none;
+  stroke: var(--dg-soft-line);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 1), .legend:nth-of-type(8n + 1) rect) {
+  fill: var(--draw-blue);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 2), .legend:nth-of-type(8n + 2) rect) {
+  fill: var(--draw-orange);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 3), .legend:nth-of-type(8n + 3) rect) {
+  fill: var(--draw-green);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 4), .legend:nth-of-type(8n + 4) rect) {
+  fill: var(--draw-violet);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 5), .legend:nth-of-type(8n + 5) rect) {
+  fill: var(--draw-pink);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 6), .legend:nth-of-type(8n + 6) rect) {
+  fill: var(--draw-teal);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n + 7), .legend:nth-of-type(8n + 7) rect) {
+  fill: var(--draw-yellow);
+}
+.dn-diagram svg :is(.pieCircle:nth-of-type(8n), .legend:nth-of-type(8n) rect) {
+  fill: var(--draw-red);
+}
+.dn-diagram svg text.slice {
+  fill: var(--bg);
+  font-weight: 600;
+}
+
+/* --- Live preview ------------------------------------------------------------ */
+
+.cm-diagram {
+  padding: 6px 0;
+  cursor: text;
+}
+.cm-diagram .dn-diagram {
+  margin: 0;
+}
+.cm-diagram-source {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  white-space: pre-wrap;
+}

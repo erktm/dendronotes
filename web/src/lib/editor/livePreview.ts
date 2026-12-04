@@ -3,7 +3,7 @@
 // Lezer syntax tree, so the document itself is never changed.
 
 import { syntaxTree } from '@codemirror/language'
-import { Facet, StateEffect, type Range } from '@codemirror/state'
+import { type EditorState, Facet, StateEffect, StateField, type Range } from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -17,6 +17,7 @@ import { fileKind, fileURL, versionedFileURL } from '../files'
 import { isNote } from '../paths'
 import { strings } from '../strings'
 import { isDrawingPath } from '../drawing/paths'
+import { drawDiagram, isDiagramInfo } from '../diagrams'
 
 /** How the editor resolves and opens synapses (provided by the app). */
 export interface SynapseHost {
@@ -262,6 +263,104 @@ function attachmentWidget(
   return new ChipWidget(label || target, 'attachment')
 }
 
+/**
+ * A Mermaid diagram in place of its code block. A click puts the cursor
+ * into the block, which shows the code again.
+ */
+class DiagramWidget extends WidgetType {
+  constructor(readonly source: string) {
+    super()
+  }
+  override eq(other: DiagramWidget): boolean {
+    return other.source === this.source
+  }
+  override get estimatedHeight(): number {
+    return diagramHeights.get(this.source) ?? -1
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'cm-diagram'
+    const figure = document.createElement('figure')
+    figure.className = 'dn-diagram'
+    // The code until the diagram is drawn, and with its error.
+    const code = document.createElement('pre')
+    code.className = 'cm-diagram-source'
+    code.textContent = this.source
+    figure.append(code)
+    wrap.append(figure)
+    void drawDiagram(figure, this.source).then((ok) => {
+      if (!ok) figure.prepend(code)
+      if (wrap.isConnected) {
+        diagramHeights.set(this.source, wrap.getBoundingClientRect().height)
+        view.requestMeasure()
+      }
+    })
+    return wrap
+  }
+  override ignoreEvent(): boolean {
+    return false
+  }
+}
+
+const diagramHeights = new Map<string, number>()
+
+type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
+
+/**
+ * The Mermaid source of a closed fenced code block that shows as a diagram:
+ * none of its lines is active. Null for other code, for a block still being
+ * typed (no closing fence), while the cursor is in it, and inside lists and
+ * quotes (their markers share the lines).
+ */
+function diagramSource(state: EditorState, node: SyntaxNode, active: Set<number>): string | null {
+  const info = node.getChild('CodeInfo')
+  if (!info || !isDiagramInfo(state.sliceDoc(info.from, info.to))) return null
+  const first = state.doc.lineAt(node.from)
+  const last = state.doc.lineAt(node.to)
+  if (state.sliceDoc(first.from, node.from).trim() || last.number === first.number || !/^\s*(`{3,}|~{3,})\s*$/.test(last.text)) return null
+  for (let n = first.number; n <= last.number; n++) if (active.has(n)) return null
+  const text = node.getChild('CodeText')
+  return text ? state.sliceDoc(text.from, text.to) : ''
+}
+
+/** Diagrams replace whole lines, which only a state field may do. */
+const focusChanged = StateEffect.define<boolean>()
+
+function diagramDecorations(state: EditorState, focused: boolean): DecorationSet {
+  const active = new Set<number>()
+  if (focused) {
+    for (const r of state.selection.ranges) {
+      for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++) active.add(n)
+    }
+  }
+  const out: Range<Decoration>[] = []
+  syntaxTree(state).iterate({
+    enter: (node) => {
+      if (node.name !== 'FencedCode') return
+      const source = diagramSource(state, node.node, active)
+      if (source !== null) {
+        const widget = new DiagramWidget(source)
+        out.push(Decoration.replace({ widget, block: true }).range(state.doc.lineAt(node.from).from, state.doc.lineAt(node.to).to))
+      }
+      return false
+    },
+  })
+  return Decoration.set(out)
+}
+
+const diagramField = StateField.define<{ focused: boolean; decorations: DecorationSet }>({
+  create: (state) => ({ focused: false, decorations: diagramDecorations(state, false) }),
+  update(value, tr) {
+    let focused = value.focused
+    for (const e of tr.effects) if (e.is(focusChanged)) focused = e.value
+    if (focused === value.focused && !tr.docChanged && !tr.selection && syntaxTree(tr.startState) === syntaxTree(tr.state)) return value
+    return { focused, decorations: diagramDecorations(tr.state, focused) }
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.decorations),
+})
+
+const diagrams = [diagramField, EditorView.focusChangeEffect.of((_state, focusing) => focusChanged.of(focusing))]
+
 const hidden = Decoration.replace({})
 const bullet = Decoration.replace({ widget: new BulletWidget() })
 const rule = Decoration.replace({ widget: new RuleWidget() })
@@ -343,6 +442,8 @@ function build(view: EditorView): DecorationSet {
           case 'FencedCode': {
             const first = line.number
             const last = state.doc.lineAt(node.to).number
+            // Shown as a diagram by diagramField while the cursor is elsewhere.
+            if (diagramSource(state, node.node, active) !== null) return false
             for (let n = first; n <= last; n++) {
               const cls = n === first ? 'cm-codeblock cm-codeblock-start' : n === last ? 'cm-codeblock cm-codeblock-end' : 'cm-codeblock'
               out.push(Decoration.line({ class: cls }).range(state.doc.line(n).from))
@@ -507,4 +608,4 @@ const clicks = EditorView.domEventHandlers({
   },
 })
 
-export const livePreview = [plugin, clicks]
+export const livePreview = [plugin, clicks, diagrams]

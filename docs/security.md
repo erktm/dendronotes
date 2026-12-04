@@ -47,6 +47,14 @@ are described under [supply chain](#supply-chain).
   result with DOMPurify (no scripts, event handlers, style attributes, forms, frames, SVG or
   `javascript:` URLs). External links open with `rel="noopener noreferrer"`. A test corpus of
   XSS payloads guards this.
+- Diagrams (`mermaid` code blocks) are drawn in the browser by Mermaid, which loads only when
+  a note has one, with `securityLevel: strict`; directives and front matter in a diagram cannot
+  change that or any other security, theme or font setting. While Mermaid lays a diagram out,
+  the style attributes it sets go through the CSSOM and its style sheet is left out, so the
+  CSP needs no exception. The SVG is sanitized again with DOMPurify: no scripts, event
+  handlers, style attributes, `foreignObject`, links, images or animation, and references only
+  to ids inside the diagram (`href="#id"`, `url(#id)`). Colors come from the app's style
+  sheet. The XSS corpus covers diagrams as well.
 - "Forgot password" and welcome links carry a token of 256 random bits; `state.db` keeps only
   its SHA-256. A token works once, for one hour (a welcome link for seven days), and a new one
   ends the older ones. Only accounts that sign in with a password of their own in dendronotes

@@ -42,6 +42,16 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   stay compatible with Obsidian.
 - **Code.** Code blocks name their language after the opening fence (` ```go `, ` ```python `)
   and are highlighted in the editor and the reading view.
+- **Diagrams.** A code block in the language `mermaid` is drawn as a diagram: flowcharts,
+  sequence, class, state and ER diagrams, Gantt and pie charts and the other kinds
+  [Mermaid](https://mermaid.js.org/intro/syntax-reference.html) knows. Diagrams show in the
+  reading view, in embedded notes and behind public links; in the editor a diagram stands in
+  for its code until the cursor enters the block (a click on the diagram puts it there). A
+  diagram with a mistake shows its code with the first line of the error below it. Diagrams
+  take their colors from the palette and follow light and dark mode, so colors set in the
+  diagram (`style`, `classDef`, a theme) are left out. Labels are plain text without HTML,
+  and `click` links in a diagram do nothing. A Gantt chart over many months may crowd its
+  dates: `axisFormat %b` and `tickInterval 1month` in the chart thin them out.
 - **Export.** The download button in the top bar saves the note as Markdown with its title, or
   prints it ("Print or save as PDF"): the title and the reading view on white paper.
 - **Synapses.** Type `[[` for suggestions from the soma, and `[[Note#` for the headings of

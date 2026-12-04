@@ -1,6 +1,7 @@
 <script lang="ts">
   import { displayName } from '../lib/paths'
   import { highlightCodeBlocks } from '../lib/codeHighlight'
+  import { fillDiagrams } from '../lib/diagrams'
   import { untrack } from 'svelte'
   import type { NoteSession } from '../lib/state/note.svelte'
   import { app } from '../lib/state/app.svelte'
@@ -85,6 +86,7 @@
         // Checkboxes belong to the other note: shown, not toggled from here.
         for (const box of body.querySelectorAll<HTMLInputElement>('input.task-box')) box.disabled = true
         fillDrawings(body)
+        fillDiagrams(body)
         void highlightCodeBlocks(body)
         await fillEmbeds(body, [...chain, path], gen)
       }),
@@ -98,6 +100,7 @@
     const gen = ++generation
     for (const el of article.querySelectorAll<HTMLElement>('.embed-note[data-filled]')) delete el.dataset.filled
     void fillEmbeds(article, [session.path], gen)
+    fillDiagrams(article)
     void highlightCodeBlocks(article)
   })
 
@@ -214,12 +217,12 @@
   // Passages are marked with the CSS Custom Highlight API: the rendered (and
   // sanitized) HTML stays untouched. Browsers without it show no marks.
 
-  /** The rendered text and where each text node starts in it (drawings left out). */
+  /** The rendered text and where each text node starts in it (drawings and diagrams left out). */
   function textIndex(root: HTMLElement): { text: string; nodes: { node: Text; start: number }[] } {
     const nodes: { node: Text; start: number }[] = []
     let text = ''
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) => (n.parentElement?.closest('.drawing-embed') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+      acceptNode: (n) => (n.parentElement?.closest('.drawing-embed, .dn-diagram') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     })
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       nodes.push({ node: n as Text, start: text.length })
@@ -320,7 +323,7 @@
       return
     }
     const index = textIndex(article)
-    // Where the selection starts in the indexed text (drawings left out).
+    // Where the selection starts in the indexed text (drawings and diagrams left out).
     const node = index.nodes.find((n) => n.node === range.startContainer)
     let start: number
     if (node) {

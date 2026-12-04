@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // DOMPurify is built and tested against jsdom; happy-dom's global window confuses it.
 import { describe, expect, it } from 'vitest'
-import { renderMarkdown } from './markdown'
+import { renderMarkdown, sanitizeDiagram } from './markdown'
+import { isDiagramInfo } from './diagrams'
 import { noteURL } from './router.svelte'
 import { setSoma } from './api/base'
 
@@ -59,6 +60,11 @@ const XSS = [
   '![[Garden.drawing.svg|300" onload="alert(1)]]',
   '<span class="drawing-embed" data-drawing="x"><img src="https://evil.example/x.drawing.svg"></span>',
   '---\ntitle: <script>alert(1)</script>\n---\n<img src=x onerror=alert(1)>',
+  // Mermaid blocks stay code until the view draws them (sanitizeDiagram below).
+  '```mermaid\n<script>alert(1)</script>\n```',
+  '```mermaid\nflowchart LR\n  A["<img src=x onerror=alert(1)>"] --> B\n  click A "javascript:alert(1)"\n```',
+  '```mermaid" onmouseover="alert(1)\ngraph TD\n```',
+  '<pre><code class="language-mermaid" style="color:red" onclick="alert(1)">graph TD</code></pre>',
 ]
 
 describe('renderMarkdown sanitizing', () => {
@@ -190,5 +196,89 @@ describe('renderMarkdown features', () => {
     expect(embed.querySelector('.embed-head a.synapse')!.getAttribute('href')).toBe('/s/soma1/n/Projects/Plan.md#tasks')
     expect(el.querySelectorAll('.embed-note')).toHaveLength(1)
     expect(el.querySelector('.embedded-note a.unresolved')).not.toBeNull()
+  })
+})
+
+// Diagrams: Mermaid builds SVG from note content; sanitizeDiagram must leave
+// nothing that runs, loads, links or styles beyond the drawing.
+const SVG_XSS = [
+  '<svg><script>alert(1)</script><g></g></svg>',
+  '<svg onload="alert(1)"><g></g></svg>',
+  '<svg><style>* { display: none }</style><rect></rect></svg>',
+  '<svg><foreignObject><div><img src=x onerror=alert(1)></div></foreignObject></svg>',
+  '<svg><a href="javascript:alert(1)"><text>x</text></a></svg>',
+  '<svg><a xlink:href="https://evil.example"><rect></rect></a></svg>',
+  '<svg><image href="https://evil.example/x.png"></image></svg>',
+  '<svg><use href="https://evil.example/sprite.svg#icon"></use></svg>',
+  '<svg><use xlink:href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="></use></svg>',
+  '<svg><rect fill="url(https://evil.example/p.svg#g)"></rect></svg>',
+  '<svg><path marker-end="url(#ok) url(https://evil.example/x)"></path></svg>',
+  '<svg><rect style="fill: url(https://evil.example/x); position: fixed; inset: 0"></rect></svg>',
+  '<svg><animate attributeName="href" to="javascript:alert(1)"></animate></svg>',
+  '<svg><set attributeName="onmouseover" to="alert(1)"></set></svg>',
+  '<svg><filter><feImage href="https://evil.example/x.png"></feImage></filter></svg>',
+  '<svg><text onclick="alert(1)">x</text></svg><img src=x onerror=alert(1)>',
+  '<svg><iframe src="https://evil.example"></iframe></svg>',
+  '<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>',
+]
+
+describe('sanitizeDiagram', () => {
+  for (const payload of SVG_XSS) {
+    it(`neutralizes ${payload}`, () => {
+      const svg = sanitizeDiagram(payload)
+      if (!svg) return
+      expect(svg.localName).toBe('svg')
+      expect(svg.querySelector('script, style, foreignObject, foreignobject, image, feImage, feimage, a, iframe, img, animate, set')).toBeNull()
+      for (const node of [svg, ...svg.querySelectorAll('*')]) {
+        for (const attr of node.attributes) {
+          expect(attr.name.startsWith('on'), `${node.localName} ${attr.name}`).toBe(false)
+          expect(attr.name).not.toBe('style')
+          if (attr.localName === 'href') expect(attr.value).toMatch(/^#[\w.:-]+$/)
+          for (const m of attr.value.matchAll(/url\(([^)]*)\)/g)) expect(m[1]).toMatch(/^#/)
+        }
+      }
+    })
+  }
+
+  it('keeps the drawing, local references and layout from style attributes', () => {
+    const svg = sanitizeDiagram(
+      '<svg id="m" viewBox="0 0 10 10" class="flowchart"><defs><marker id="m-arrow"><path d="M0,0 L5,5"></path></marker></defs>' +
+        '<path class="flowchart-link" marker-end="url(#m-arrow)" d="M0,0 L9,9" style="fill: none; stroke: #ff0000; stroke-dasharray: 3 3"></path>' +
+        '<use href="#m-arrow"></use><a href="#m-arrow"><text class="link">L</text></a>' +
+        '<text text-anchor="middle" style="font-size: 14px; fill: red; font-family: evil">Hi</text></svg>',
+    )!
+    expect(svg.getAttribute('viewBox')).toBe('0 0 10 10')
+    const path = svg.querySelector('path.flowchart-link')!
+    expect(path.getAttribute('marker-end')).toBe('url(#m-arrow)')
+    expect(path.getAttribute('fill')).toBe('none')
+    expect(path.getAttribute('stroke-dasharray')).toBe('3 3')
+    expect(path.hasAttribute('stroke')).toBe(false)
+    expect(svg.querySelector('use, a')).toBeNull()
+    expect(svg.querySelector('text.link')!.textContent).toBe('L')
+    const text = svg.querySelector('text:not(.link)')!
+    expect(text.textContent).toBe('Hi')
+    expect(text.getAttribute('font-size')).toBe('14px')
+    expect(text.hasAttribute('fill')).toBe(false)
+    expect(text.hasAttribute('font-family')).toBe(false)
+  })
+
+  it('returns nothing without an SVG', () => {
+    expect(sanitizeDiagram('<p>no drawing</p>')).toBeNull()
+    expect(sanitizeDiagram('')).toBeNull()
+  })
+})
+
+describe('Mermaid code blocks', () => {
+  it('stay code for the views to draw', () => {
+    const el = dom('```mermaid\nflowchart LR\n  A --> B\n```')
+    const code = el.querySelector('pre > code.language-mermaid')!
+    expect(code.textContent).toBe('flowchart LR\n  A --> B\n')
+  })
+
+  it('are recognized by their info string', () => {
+    expect(isDiagramInfo('mermaid')).toBe(true)
+    expect(isDiagramInfo(' Mermaid title="x"')).toBe(true)
+    expect(isDiagramInfo('mermaidjs')).toBe(false)
+    expect(isDiagramInfo('js')).toBe(false)
   })
 })
