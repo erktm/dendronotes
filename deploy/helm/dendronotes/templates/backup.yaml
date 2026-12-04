@@ -1,0 +1,163 @@
+{{- if .Values.backup.enabled }}
+{{- if lt (int .Values.backup.keep) 1 }}
+{{- fail "backup.keep must be at least 1" }}
+{{- end }}
+{{- $tools :=printf "%s:%s" .Values.backup.toolsImage.repository .Values.backup.toolsImage.tag }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "dendronotes.fullname" . }}-backup
+  labels:
+    {{- include "dendronotes.backupLabels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  {{- with .Values.backup.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            {{- include "dendronotes.backupSelectorLabels" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "dendronotes.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          affinity:
+            {{- if .Values.backup.affinity }}
+            {{- toYaml .Values.backup.affinity | nindent 12 }}
+            {{- else }}
+            # ReadWriteOnce volumes attach to one node: run next to the server.
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      {{- include "dendronotes.selectorLabels" . | nindent 22 }}
+                  topologyKey: kubernetes.io/hostname
+            {{- end }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          initContainers:
+            - name: prepare
+              image: {{ $tools | quote }}
+              imagePullPolicy: {{ .Values.backup.toolsImage.pullPolicy }}
+              command: [sh, -c, "rm -rf /backups/.incoming && mkdir /backups/.incoming"]
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              {{- with .Values.backup.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+            # The same image as the server: "dendronotes backup" opens state.db, and
+            # another version would refuse it or migrate it under the running server.
+            - name: state
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: [backup, /backups/.incoming/state.zip]
+              env:
+                - name: DENDRONOTES_DATA_DIR
+                  value: /data
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              {{- with .Values.backup.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              volumeMounts:
+                # Writable: the copies are made in /data/.backup-* first.
+                - name: data
+                  mountPath: /data
+                - name: backups
+                  mountPath: /backups
+          containers:
+            - name: pack
+              image: {{ $tools | quote }}
+              imagePullPolicy: {{ .Values.backup.toolsImage.pullPolicy }}
+              env:
+                - name: KEEP
+                  value: {{ .Values.backup.keep | int | toString | quote }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  umask 077
+                  cd /backups
+                  tar -czf .incoming/somas.tar.gz -C /somas .
+                  tar -tzf .incoming/somas.tar.gz > /dev/null
+                  unzip -l .incoming/state.zip > /dev/null
+                  (cd .incoming && sha256sum state.zip somas.tar.gz > SHA256SUMS)
+                  name="dendronotes-$(date -u +%Y%m%dT%H%M%SZ)"
+                  mv .incoming "$name"
+                  set -- dendronotes-*
+                  while [ "$#" -gt "$KEEP" ]; do
+                    echo "removing $1"
+                    rm -rf "$1"
+                    shift
+                  done
+                  echo "backup $name:"
+                  du -sh "$name"/*
+                  echo "kept $# backups, $(du -sh . | cut -f1) in total"
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              {{- with .Values.backup.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              volumeMounts:
+                - name: somas
+                  mountPath: /somas
+                  readOnly: true
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: somas
+              persistentVolumeClaim:
+                claimName: {{ include "dendronotes.claimName" (list . "somas") }}
+            - name: data
+              persistentVolumeClaim:
+                claimName: {{ include "dendronotes.claimName" (list . "data") }}
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ include "dendronotes.claimName" (list . "backups") }}
+{{- if .Values.backup.networkPolicy }}
+---
+# The backup pod needs no network: no ingress, no egress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "dendronotes.fullname" . }}-backup
+  labels:
+    {{- include "dendronotes.backupLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dendronotes.backupSelectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+{{- end }}
+{{- end }}

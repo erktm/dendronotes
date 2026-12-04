@@ -15,8 +15,12 @@ another name), so PVCs and the Secret keep their documented names.
 {{- end }}
 {{- end }}
 
+{{- define "dendronotes.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
 {{- define "dendronotes.labels" -}}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+helm.sh/chart: {{ include "dendronotes.chart" . }}
 {{ include "dendronotes.selectorLabels" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
@@ -26,6 +30,20 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/name: {{ include "dendronotes.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: server
+{{- end }}
+
+{{/* The backup pods: not "server", so the Service never sends them requests. */}}
+{{- define "dendronotes.backupLabels" -}}
+helm.sh/chart: {{ include "dendronotes.chart" . }}
+{{ include "dendronotes.backupSelectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{- define "dendronotes.backupSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "dendronotes.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: backup
 {{- end }}
 
 {{- define "dendronotes.serviceAccountName" -}}

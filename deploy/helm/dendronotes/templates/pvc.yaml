@@ -1,4 +1,8 @@
-{{- range $which := list "somas" "data" }}
+{{- $claims := list "somas" "data" }}
+{{- if .Values.backup.enabled }}
+{{- $claims = append $claims "backups" }}
+{{- end }}
+{{- range $which := $claims }}
 {{- $p := index $.Values.persistence $which }}
 {{- if not $p.existingClaim }}
 ---
@@ -9,7 +13,7 @@ metadata:
   labels:
     {{- include "dendronotes.labels" $ | nindent 4 }}
   annotations:
-    # The notes and the account database outlive an uninstall.
+    # Kept when the release is uninstalled: notes, accounts, histories, backups.
     helm.sh/resource-policy: keep
 spec:
   accessModes:

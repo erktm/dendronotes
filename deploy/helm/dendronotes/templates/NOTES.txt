@@ -18,4 +18,11 @@ The password was generated:
 
 The notes live in the PVC {{ include "dendronotes.claimName" (list . "somas") }}, accounts and histories in
 {{ include "dendronotes.claimName" (list . "data") }}. Both are kept when the release is uninstalled.
+{{- if .Values.backup.enabled }}
+Backups: the CronJob {{ include "dendronotes.fullname" . }}-backup ("{{ .Values.backup.schedule }}"{{ with .Values.backup.timeZone }}, {{ . }}{{ end }}) writes state.db, the histories
+and the somas into the PVC {{ include "dendronotes.claimName" (list . "backups") }} and keeps the newest {{ .Values.backup.keep }}. Run one now:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "dendronotes.fullname" . }}-backup {{ include "dendronotes.fullname" . }}-backup-now
+{{- else }}
 Back up state.db: kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "dendronotes.fullname" . }} -- dendronotes backup /data/backup.zip
+Or set backup.enabled for a nightly backup of everything.
+{{- end }}

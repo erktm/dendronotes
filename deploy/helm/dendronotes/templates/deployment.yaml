@@ -133,6 +133,12 @@ spec:
             - name: auth
               mountPath: /run/secrets/dendronotes
               readOnly: true
+            {{- if and .Values.backup.enabled .Values.backup.mountInServer }}
+            # Only keeps the backup volume attached (backup.mountInServer).
+            - name: backups
+              mountPath: /backups
+              readOnly: true
+            {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -144,6 +150,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "dendronotes.claimName" (list . "data") }}
+        {{- if and .Values.backup.enabled .Values.backup.mountInServer }}
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ include "dendronotes.claimName" (list . "backups") }}
+        {{- end }}
         - name: auth
           secret:
             secretName: {{ include "dendronotes.secretName" . }}

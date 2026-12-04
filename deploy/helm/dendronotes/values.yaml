@@ -82,6 +82,45 @@ persistence:
     storageClass: ""
     accessModes: [ReadWriteOnce]
     existingClaim: ""
+  # Where the nightly backups go ("<fullname>-backups"); only with backup.enabled.
+  backups:
+    size: 10Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    existingClaim: ""
+
+# A nightly backup into persistence.backups while dendronotes keeps running. Every
+# run writes a folder "dendronotes-<UTC time>" with state.zip (a consistent copy of
+# state.db and the note histories, made by "dendronotes backup"), somas.tar.gz (all
+# somas) and SHA256SUMS, and removes all but the newest `keep` folders. Copy that
+# volume off the cluster as well (e.g. with your storage's own backups).
+backup:
+  enabled: false
+  schedule: "30 2 * * *"
+  # IANA time zone of the schedule, e.g. Europe/Berlin; empty: the controller's.
+  timeZone: ""
+  keep: 14
+  # Image with sh, tar, gzip, unzip and sha256sum that packs the somas and removes
+  # old backups. The copy of state.db always uses the dendronotes image above.
+  toolsImage:
+    repository: docker.io/library/busybox
+    tag: "1.37"
+    pullPolicy: IfNotPresent
+  # Also mount the backup volume (read-only, at /backups) in the server pod. Some
+  # storage backs up only attached volumes (e.g. Longhorn recurring jobs with
+  # allow-recurring-job-while-volume-detached off); this keeps it attached.
+  mountInServer: false
+  # A NetworkPolicy that gives the backup pod no network at all.
+  networkPolicy: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 512Mi
+  # Empty: run on the node of the server pod, where ReadWriteOnce volumes are
+  # attached. Set your own affinity for ReadWriteMany storage.
+  affinity: {}
 
 service:
   type: ClusterIP
