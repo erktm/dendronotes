@@ -16,6 +16,9 @@
   import { cssVars } from '../lib/actions'
   import { iconPath } from './Icon.svelte'
   import { isDrawingPath } from '../lib/drawing/paths'
+  import { readFrontMatter } from '../lib/frontmatter'
+  import { PropertiesModel } from '../lib/properties.svelte'
+  import Properties from './Properties.svelte'
 
   let { session }: { session: NoteSession } = $props()
 
@@ -30,6 +33,21 @@
   })
 
   const html = $derived(renderMarkdown(session.content, contextFor(session.path)))
+
+  // The properties above the text; writers change them here too (through the editor).
+  const propsModel = new PropertiesModel({
+    apply: (edit) => session.editProperties(edit),
+    toast: (text) => app.toast(text),
+    searchTag: (tag) => app.openSearch(`#${tag}`),
+    openSynapse: (target) => void app.openSynapse(target, false, session.path),
+    resolve: (target) => app.resolveSynapse(target, false, session.path),
+    setText: (on) => (settings.propertiesText = on),
+  })
+  $effect.pre(() => {
+    propsModel.fm = readFrontMatter(session.content)
+    propsModel.readOnly = session.readOnly
+    propsModel.asText = settings.propertiesText
+  })
 
   // --- Embedded notes (![[Note]], ![[Note#Heading]]) ---------------------
 
@@ -354,6 +372,9 @@
 <div class="note-surface" class:serif={settings.noteFont === 'serif'} class:readable={settings.readableWidth} bind:this={surface}>
   <!-- The title, as in the editor: the file name, not part of the text. -->
   <div class="note-title in-reading"><h1 class="note-title-text">{displayName(session.path)}</h1></div>
+  {#if propsModel.fm}
+    <div class="reading-properties"><Properties model={propsModel} /></div>
+  {/if}
   <!-- Sanitized by DOMPurify in renderMarkdown. -->
   <article class="reading" bind:this={article} use:interactions>{@html html}</article>
   {#if viewing}

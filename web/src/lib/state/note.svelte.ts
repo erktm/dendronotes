@@ -7,6 +7,7 @@ import type { CollabEvent, NoticeEvent, Peer, PresenceEvent, SavedEvent, WireUpd
 import { errorMessage } from '../errors'
 import { isNote } from '../paths'
 import { strings } from '../strings'
+import { editProperties, type PropertyEdit } from '../frontmatter'
 
 export type NoteStatus = 'loading' | 'ready' | 'missing' | 'unsupported' | 'too-large' | 'error'
 
@@ -205,6 +206,16 @@ export class NoteSession {
   }
 
   /** Ticks or unticks the task on a 0-based line (reading view). */
+  /** Changes the properties (the front matter) through the editor, like a task toggle. */
+  editProperties(edit: PropertyEdit): boolean {
+    const view = this.view
+    if (!view || this.readOnly) return false
+    const changes = editProperties(view.state.doc.toString(), edit)
+    if (!changes) return false
+    if (changes.length) view.dispatch({ changes, userEvent: 'input.properties' })
+    return true
+  }
+
   toggleTask(line: number): void {
     const view = this.view
     if (!view || this.readOnly || line < 0 || line >= view.state.doc.lines) return

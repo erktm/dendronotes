@@ -19,7 +19,7 @@
   import Icon from './Icon.svelte'
   import Properties from './Properties.svelte'
   import type { InsertKind } from '../lib/editor/markdownInsert'
-  import { editProperties, readFrontMatter } from '../lib/frontmatter'
+  import { readFrontMatter } from '../lib/frontmatter'
   import { PropertiesModel } from '../lib/properties.svelte'
 
   /** visible: false while the reading view is shown (the editor stays open). */
@@ -56,14 +56,7 @@
 
   // The properties form above the text; its changes are edits of this document.
   const propsModel = new PropertiesModel({
-    apply: (edit) => {
-      const view = handle?.view
-      if (!view || view.state.readOnly) return false
-      const changes = editProperties(view.state.doc.toString(), edit)
-      if (!changes) return false
-      if (changes.length) view.dispatch({ changes, userEvent: 'input.properties' })
-      return true
-    },
+    apply: (edit) => session.editProperties(edit),
     toast: (text) => app.toast(text),
     searchTag: (tag) => app.openSearch(`#${tag}`),
     openSynapse: (target) => void app.openSynapse(target, false, session.path),

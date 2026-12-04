@@ -58,6 +58,7 @@ const XSS = [
   '<img srcset="https://evil.example/x.png 1x" src="/api/somas/soma1/files/photo.png">',
   '![[Garden.drawing.svg|300" onload="alert(1)]]',
   '<span class="drawing-embed" data-drawing="x"><img src="https://evil.example/x.drawing.svg"></span>',
+  '---\ntitle: <script>alert(1)</script>\n---\n<img src=x onerror=alert(1)>',
 ]
 
 describe('renderMarkdown sanitizing', () => {
@@ -118,6 +119,18 @@ describe('renderMarkdown features', () => {
       ['2', true],
       ['3', false],
     ])
+  })
+
+  it('leaves the front matter out and keeps source lines', () => {
+    const el = dom('---\ntitle: Plan\n# comment\n---\n## Tasks\n\n- [ ] Open')
+    expect(el.textContent).not.toContain('title')
+    expect(el.querySelector('hr')).toBeNull()
+    expect(el.querySelector('h2')!.id).toBe('tasks')
+    expect(el.querySelector('h2')!.dataset.sourceLine).toBe('4')
+    expect(el.querySelector<HTMLInputElement>('input.task-box')!.dataset.line).toBe('6')
+    // Without a closing line, it is ordinary Markdown.
+    expect(dom('---\nNo front matter').querySelector('hr')).not.toBeNull()
+    expect(dom('Text\n\n---\na: 1\n---\n').textContent).toContain('a: 1')
   })
 
   it('gives headings anchors and shows missing images as placeholders', () => {

@@ -36,6 +36,10 @@ describe('outline', () => {
       [3, 'Café', 7, 'cafe'],
     ])
   })
+
+  it('skips the front matter', () => {
+    expect(outline('---\n# a YAML comment\n---\n# Plan').map((h) => [h.text, h.line])).toEqual([['Plan', 3]])
+  })
 })
 
 describe('snippetParts', () => {
