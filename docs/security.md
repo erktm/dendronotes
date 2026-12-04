@@ -26,6 +26,10 @@ are described under [supply chain](#supply-chain).
 - Strict Content-Security-Policy with per-response nonce; no inline scripts, no `eval`, no
   external hosts. The only inline style allowed is the exact `tab-size: 4` attribute the
   editor sets (by hash).
+- The service worker (`worker-src 'self'`) fetches only from the server's own origin. What it
+  keeps for reading offline belongs to the account signed in: signing out, an ended session
+  (`401`) and another account in the same browser empty the cache, and answers that lose
+  access (`403`, `404`) are removed. It works only over HTTPS or on `localhost`.
 - Uploads must have an allowed extension and content that matches it (a `.png` must be a
   PNG); HTML, scripts and executables are refused. Files are served with the type of their
   extension, `nosniff`, and a sandboxing Content-Security-Policy, so a file opened directly in
