@@ -6,6 +6,12 @@
 // A scene read from a file is untrusted: sanitizeScene keeps only known
 // fields with values in range, colors from the slots and pictures as
 // data:image URLs.
+//
+// Groups, locks and frames are fields of the elements themselves, so the
+// list of elements stays flat and its order is the stacking order: groups
+// (innermost first) name the groups an element belongs to, locked keeps it
+// from being picked, and frame names the frame it lies in. A frame always
+// lies below everything in it (orderFrames).
 
 import { type Color, type Fill, isColor } from './colors'
 import { builtinIcon, iconBounds } from './icons'
@@ -15,7 +21,9 @@ import {
   type Pt,
   boxOf,
   center,
+  contains,
   facingSide,
+  inBox,
   outlinePoint,
   round,
   sidePoint,
@@ -27,7 +35,7 @@ export type ShapeType = (typeof SHAPE_TYPES)[number]
 /** Shapes that can be turned over: a triangle's tip down, a parallelogram leaning left. */
 export const FLIPPABLE: ReadonlySet<ShapeType> = new Set(['triangle', 'parallelogram'])
 export type LinearType = 'line' | 'arrow'
-export type ElementType = ShapeType | LinearType | 'pen' | 'text' | 'image' | 'icon'
+export type ElementType = ShapeType | LinearType | 'pen' | 'text' | 'image' | 'icon' | 'frame'
 export type FontFamily = 'sans' | 'serif' | 'mono'
 export type Align = 'left' | 'center' | 'right'
 export type Dash = 'solid' | 'dashed' | 'dotted'
@@ -46,6 +54,12 @@ interface Common {
   dash: Dash
   /** Makes the sketchy strokes of this element repeatable. */
   seed: number
+  /** The groups it belongs to, the innermost first: a group is picked, moved and resized as one. */
+  groups?: string[]
+  /** Clicks, the marquee and select all pass it by until it is unlocked. */
+  locked?: boolean
+  /** The frame it lies in: it moves along with that frame. */
+  frame?: string
 }
 
 export interface TextStyle {
@@ -113,7 +127,17 @@ export interface PenEl extends Common {
   points: Pt[]
 }
 
-export type BoxEl = ShapeEl | TextEl | ImageEl | IconEl
+/**
+ * A container with a title along its top (a cluster, a network): what lies
+ * in it (frame names it) moves along with it.
+ */
+export interface FrameEl extends Common, Box, TextStyle {
+  type: 'frame'
+  fill: Fill
+  rounded: boolean
+}
+
+export type BoxEl = ShapeEl | TextEl | ImageEl | IconEl | FrameEl
 export type Element = BoxEl | LinearEl | PenEl
 
 /** A picture used by image elements (a data:image URL and its size). */
@@ -141,9 +165,10 @@ const shapeTypes: ReadonlySet<string> = new Set(SHAPE_TYPES)
 export const isShapeType = (t: string): t is ShapeType => shapeTypes.has(t)
 export const isShape = (e: Element): e is ShapeEl => isShapeType(e.type)
 export const isLinear = (e: Element): e is LinearEl => e.type === 'line' || e.type === 'arrow'
-export const isBox = (e: Element): e is BoxEl => isShape(e) || e.type === 'text' || e.type === 'image' || e.type === 'icon'
-/** Elements with a label or text. */
-export const hasText = (e: Element): e is ShapeEl | TextEl | LinearEl => isShape(e) || e.type === 'text' || isLinear(e)
+export const isFrame = (e: Element): e is FrameEl => e.type === 'frame'
+export const isBox = (e: Element): e is BoxEl => isShape(e) || e.type === 'text' || e.type === 'image' || e.type === 'icon' || isFrame(e)
+/** Elements with a label, text or title. */
+export const hasText = (e: Element): e is ShapeEl | TextEl | LinearEl | FrameEl => isShape(e) || e.type === 'text' || isLinear(e) || isFrame(e)
 
 /** Where an icon is drawn in its box: its lines fill it, keeping their proportions. */
 export function iconFit(el: IconEl): { scale: number; x: number; y: number; area: Box } | null {
@@ -343,57 +368,85 @@ function translate(el: Element, dx: number, dy: number): Element {
 }
 
 /**
- * Moves elements. A line keeps an end bound only if the element it sticks
- * to moves along; lines bound to moved elements follow them.
+ * Moves elements, and what lies in the frames among them. A line keeps an
+ * end bound only if the element it sticks to moves along; lines bound to
+ * moved elements follow them.
  */
 export function move(scene: Scene, ids: ReadonlySet<string>, dx: number, dy: number): Scene {
+  const all = withContents(scene, ids)
   const elements = scene.elements.map((e) => {
-    if (!ids.has(e.id)) return e
+    if (!all.has(e.id)) return e
     let moved = translate(e, dx, dy)
     if (isLinear(moved)) {
-      const keep = (b: Binding | null) => (b && ids.has(b.id) ? b : null)
+      const keep = (b: Binding | null) => (b && all.has(b.id) ? b : null)
       moved = { ...moved, start: keep(moved.start), end: keep(moved.end) }
     }
     return moved
   })
-  return reattach({ ...scene, elements }, ids)
+  return reattach({ ...scene, elements }, all)
 }
 
-/** Removes elements; lines bound to them keep their place but come loose. */
+/**
+ * Removes elements; lines bound to them keep their place but come loose,
+ * what lay in a removed frame stays where it is (in the frame around that
+ * one, if any), and groups left with a single element end.
+ */
 export function remove(scene: Scene, ids: ReadonlySet<string>): Scene {
-  const elements = scene.elements
+  const byId = new Map(scene.elements.map((e) => [e.id, e]))
+  const outerFrame = (f: string | undefined): string | undefined => {
+    for (let i = 0; f && ids.has(f) && i < scene.elements.length; i++) f = byId.get(f)?.frame
+    return f && !ids.has(f) ? f : undefined
+  }
+  const kept = scene.elements
     .filter((e) => !ids.has(e.id))
     .map((e) => {
-      if (!isLinear(e)) return e
-      const start = e.start && ids.has(e.start.id) ? null : e.start
-      const end = e.end && ids.has(e.end.id) ? null : e.end
-      return start === e.start && end === e.end ? e : { ...e, start, end }
+      let next = e.frame && ids.has(e.frame) ? withFrame(e, outerFrame(e.frame)) : e
+      if (isLinear(next)) {
+        const start = next.start && ids.has(next.start.id) ? null : next.start
+        const end = next.end && ids.has(next.end.id) ? null : next.end
+        if (start !== next.start || end !== next.end) next = { ...next, start, end }
+      }
+      return next
     })
-  return { ...scene, elements }
+  return { ...scene, elements: pruneGroups(kept) }
 }
 
-/** Copies of elements with new ids, moved by offset; bindings among them are kept. */
-export function copies(els: readonly Element[], offset: number): Element[] {
+/**
+ * Copies of elements with new ids, moved by offset; bindings, frames and
+ * groups among them are kept (as new groups). A group only partly copied
+ * (the one a copy is made within) takes the copies in too; scene tells which
+ * groups are whole.
+ */
+export function copies(els: readonly Element[], offset: number, scene?: Scene): Element[] {
   const ids = new Map(els.map((e) => [e.id, newId()]))
+  const groups = new Map<string, string>()
+  for (const g of new Set(els.flatMap((e) => e.groups ?? []))) {
+    const copied = els.filter((e) => e.groups?.includes(g)).length
+    const all = scene ? scene.elements.filter((e) => e.groups?.includes(g)).length : 0
+    groups.set(g, copied >= all ? newId() : g)
+  }
   return els.map((e) => {
     let c = translate({ ...e, id: ids.get(e.id)!, seed: newSeed() }, offset, offset)
     if (isLinear(c)) {
       const remap = (b: Binding | null): Binding | null => (b && ids.has(b.id) ? { ...b, id: ids.get(b.id)! } : null)
       c = { ...c, start: remap(c.start), end: remap(c.end) }
     }
+    if (c.groups) c = { ...c, groups: c.groups.map((g) => groups.get(g)!) }
+    if (c.frame) c = withFrame(c, ids.get(c.frame))
     return c
   })
 }
 
 export type Order = 'front' | 'back' | 'forward' | 'backward'
 
-/** Changes the stacking order of elements (later is in front). */
-export function reorder(scene: Scene, ids: ReadonlySet<string>, order: Order): Scene {
+/** Changes the stacking order of elements, with what lies in the frames among them (later is in front). */
+export function reorder(scene: Scene, picked: ReadonlySet<string>, order: Order): Scene {
+  const ids = withContents(scene, picked)
   const els = [...scene.elements]
-  const picked = els.filter((e) => ids.has(e.id))
+  const chosen = els.filter((e) => ids.has(e.id))
   const rest = els.filter((e) => !ids.has(e.id))
-  if (order === 'front') return { ...scene, elements: [...rest, ...picked] }
-  if (order === 'back') return { ...scene, elements: [...picked, ...rest] }
+  if (order === 'front') return orderFrames({ ...scene, elements: [...rest, ...chosen] })
+  if (order === 'back') return orderFrames({ ...scene, elements: [...chosen, ...rest] })
   if (order === 'forward') {
     for (let i = els.length - 2; i >= 0; i--) {
       if (ids.has(els[i]!.id) && !ids.has(els[i + 1]!.id)) [els[i], els[i + 1]] = [els[i + 1]!, els[i]!]
@@ -403,7 +456,7 @@ export function reorder(scene: Scene, ids: ReadonlySet<string>, order: Order): S
       if (ids.has(els[i]!.id) && !ids.has(els[i - 1]!.id)) [els[i], els[i - 1]] = [els[i - 1]!, els[i]!]
     }
   }
-  return { ...scene, elements: els }
+  return orderFrames({ ...scene, elements: els })
 }
 
 /** Fits an element into a new box (shapes, text and pictures take it; lines scale). */
@@ -425,6 +478,301 @@ export function pruneFiles(scene: Scene): Scene {
   const keys = Object.keys(scene.files)
   if (keys.every((k) => used.has(k))) return scene
   return { ...scene, files: Object.fromEntries(keys.filter((k) => used.has(k)).map((k) => [k, scene.files[k]!])) }
+}
+
+// ---------------------------------------------------------------------------
+// Frames
+
+/** The element in another frame (or in none). */
+function withFrame<E extends Element>(e: E, frame: string | undefined): E {
+  if (e.frame === frame) return e
+  const { frame: _, ...rest } = e
+  return (frame ? { ...rest, frame } : rest) as E
+}
+
+/** ids and everything that lies in the frames among them, also in frames within frames. */
+export function withContents(scene: Scene, ids: Iterable<string>): Set<string> {
+  const out = new Set(ids)
+  const inside = new Map<string, string[]>()
+  for (const e of scene.elements) if (e.frame) inside.set(e.frame, [...(inside.get(e.frame) ?? []), e.id])
+  const todo = [...out]
+  while (todo.length) {
+    for (const m of inside.get(todo.pop()!) ?? []) {
+      if (!out.has(m)) {
+        out.add(m)
+        todo.push(m)
+      }
+    }
+  }
+  return out
+}
+
+/** The ids that do not lie in a frame among ids (directly or deeper): what moves by itself. */
+export function outermost(scene: Scene, ids: ReadonlySet<string>): string[] {
+  const byId = new Map(scene.elements.map((e) => [e.id, e]))
+  return [...ids].filter((id) => {
+    let f = byId.get(id)?.frame
+    for (let i = 0; f && i < scene.elements.length; i++) {
+      if (ids.has(f)) return false
+      f = byId.get(f)?.frame
+    }
+    return true
+  })
+}
+
+/** The smallest frame the middle of el lies in, leaving out the frames in skip. */
+function frameAt(scene: Scene, el: Element, skip: ReadonlySet<string>): FrameEl | null {
+  const mid = center(bounds(el, scene))
+  let best: FrameEl | null = null
+  for (const f of scene.elements) {
+    if (!isFrame(f) || skip.has(f.id) || !inBox(mid, f)) continue
+    if (!best || f.w * f.h <= best.w * best.h) best = f
+  }
+  return best
+}
+
+/**
+ * Frames only of frames, never of themselves or in a circle: a reference
+ * that closes a circle is dropped where it is found.
+ */
+function untangle(elements: Element[]): Element[] {
+  const frames = new Set(elements.filter(isFrame).map((e) => e.id))
+  const parent = new Map(elements.map((e) => [e.id, e.frame]))
+  return elements.map((e) => {
+    if (!e.frame) return e
+    let ok = frames.has(e.frame) && e.frame !== e.id
+    const seen = new Set<string>()
+    for (let f = parent.get(e.frame); ok && f && !seen.has(f); f = parent.get(f)) {
+      if (f === e.id) ok = false
+      seen.add(f)
+    }
+    if (ok) return e
+    parent.set(e.id, undefined)
+    return withFrame(e, undefined)
+  })
+}
+
+/** Puts every frame below what lies in it (the frames around it below it too); the rest keeps its order. */
+export function orderFrames(scene: Scene): Scene {
+  const byId = new Map(scene.elements.map((e) => [e.id, e]))
+  const out: Element[] = []
+  const done = new Set<string>()
+  const emit = (e: Element, depth: number) => {
+    if (done.has(e.id)) return
+    const f = e.frame ? byId.get(e.frame) : undefined
+    if (f && depth < scene.elements.length) emit(f, depth + 1)
+    if (done.has(e.id)) return
+    done.add(e.id)
+    out.push(e)
+  }
+  for (const e of scene.elements) emit(e, 0)
+  return out.every((e, i) => e === scene.elements[i]) ? scene : { ...scene, elements: out }
+}
+
+/**
+ * After elements moved, were made or changed size: each of them lies in the
+ * smallest frame its middle is in now, or in none. What moved along with its
+ * frame stays in it.
+ */
+export function settle(scene: Scene, ids: Iterable<string>): Scene {
+  const moved = withContents(scene, ids)
+  let changed = false
+  const elements = scene.elements.map((e) => {
+    if (!moved.has(e.id) || (e.frame && moved.has(e.frame))) return e
+    const f = frameAt(scene, e, isFrame(e) ? withContents(scene, [e.id]) : new Set([e.id]))
+    const next = withFrame(e, f?.id)
+    if (next !== e) changed = true
+    return next
+  })
+  return changed ? orderFrames({ ...scene, elements: untangle(elements) }) : scene
+}
+
+/**
+ * After a frame was drawn or changed size: it lies in the frame around it,
+ * what lies wholly in it now joins it, and what left it leaves.
+ */
+export function enclose(scene: Scene, frameId: string): Scene {
+  let next = settle(scene, [frameId])
+  const f = find(next, frameId)
+  if (!f || !isFrame(f)) return next
+  const own = withContents(next, [frameId])
+  const ids = next.elements
+    .filter((e) => e.id !== frameId && (e.frame === frameId || (!own.has(e.id) && contains(f, bounds(e, next)))))
+    .map((e) => e.id)
+  next = settle(next, ids)
+  return next
+}
+
+// ---------------------------------------------------------------------------
+// Groups and locks
+
+/** The group of el that is picked as one where scope is entered: the outermost group below scope. */
+export function groupAt(el: Element, scope: string | null): string | null {
+  const gs = el.groups ?? []
+  let i = scope ? gs.indexOf(scope) : gs.length
+  if (i < 0) i = gs.length
+  return i > 0 ? gs[i - 1]! : null
+}
+
+/** The ids picked together with el where scope is entered: its group there, or el alone. */
+export function unitOf(scene: Scene, el: Element, scope: string | null = null): string[] {
+  const g = groupAt(el, scope)
+  return g ? scene.elements.filter((e) => e.groups?.includes(g)).map((e) => e.id) : [el.id]
+}
+
+/** The selection as the parts picked as one (groups or single elements), in stacking order. */
+export function unitsOf(scene: Scene, ids: ReadonlySet<string>, scope: string | null = null): string[][] {
+  const seen = new Set<string>()
+  const out: string[][] = []
+  for (const e of scene.elements) {
+    if (!ids.has(e.id) || seen.has(e.id)) continue
+    const unit = unitOf(scene, e, scope).filter((id) => ids.has(id))
+    for (const id of unit) seen.add(id)
+    out.push(unit)
+  }
+  return out
+}
+
+/** Groups no longer than this many levels. */
+const MAX_DEPTH = 16
+
+/** Makes one group of ids; inside an entered group (scope) the new group lies within it. */
+export function group(scene: Scene, ids: ReadonlySet<string>, scope: string | null = null): Scene {
+  const picked = scene.elements.filter((e) => ids.has(e.id))
+  if (picked.length < 2 || picked.some((e) => (e.groups?.length ?? 0) >= MAX_DEPTH)) return scene
+  const g = newId()
+  const elements = scene.elements.map((e) => {
+    if (!ids.has(e.id)) return e
+    const gs = e.groups ?? []
+    const i = scope ? gs.indexOf(scope) : -1
+    return { ...e, groups: i >= 0 ? [...gs.slice(0, i), g, ...gs.slice(i)] : [...gs, g] }
+  })
+  return { ...scene, elements }
+}
+
+/** Ends the groups ids make up whole (the outermost ones below an entered group). */
+export function ungroup(scene: Scene, ids: ReadonlySet<string>, scope: string | null = null): Scene {
+  const ending = new Set<string>()
+  for (const e of scene.elements) {
+    const g = ids.has(e.id) ? groupAt(e, scope) : null
+    if (g) ending.add(g)
+  }
+  for (const e of scene.elements) for (const g of e.groups ?? []) if (ending.has(g) && !ids.has(e.id)) ending.delete(g)
+  if (ending.size === 0) return scene
+  const elements = scene.elements.map((e) => (e.groups?.some((g) => ending.has(g)) ? withGroups(e, e.groups.filter((g) => !ending.has(g))) : e))
+  return { ...scene, elements }
+}
+
+function withGroups<E extends Element>(e: E, groups: string[]): E {
+  const { groups: _, ...rest } = e
+  return (groups.length ? { ...rest, groups } : rest) as E
+}
+
+/** Drops the groups that have a single element left. */
+function pruneGroups(elements: Element[]): Element[] {
+  const count = new Map<string, number>()
+  for (const e of elements) for (const g of e.groups ?? []) count.set(g, (count.get(g) ?? 0) + 1)
+  return elements.map((e) => (e.groups?.some((g) => count.get(g)! < 2) ? withGroups(e, e.groups.filter((g) => count.get(g)! >= 2)) : e))
+}
+
+/** Locks or unlocks elements. */
+export function setLocked(scene: Scene, ids: ReadonlySet<string>, locked: boolean): Scene {
+  let changed = false
+  const elements = scene.elements.map((e) => {
+    if (!ids.has(e.id) || (e.locked === true) === locked) return e
+    changed = true
+    if (locked) return { ...e, locked: true }
+    const { locked: _, ...rest } = e
+    return rest as Element
+  })
+  return changed ? { ...scene, elements } : scene
+}
+
+// ---------------------------------------------------------------------------
+// Aligning and distributing
+
+export type AlignTo = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
+
+/** A line held at both ends: it follows its elements and is not lined up itself. */
+const held = (scene: Scene, unit: readonly string[]) =>
+  unit.every((id) => {
+    const e = find(scene, id)
+    return e !== undefined && isLinear(e) && e.start !== null && e.end !== null
+  })
+
+/**
+ * Moves each unit by its own distance (with what lies in its frames); lines
+ * stay bound to their elements and follow them.
+ */
+function shiftUnits(scene: Scene, moves: readonly { ids: readonly string[]; dx: number; dy: number }[]): Scene {
+  const by = new Map<string, Pt>()
+  for (const m of moves) {
+    if (m.dx === 0 && m.dy === 0) continue
+    for (const id of withContents(scene, m.ids)) by.set(id, [m.dx, m.dy])
+  }
+  if (by.size === 0) return scene
+  const elements = scene.elements.map((e) => {
+    const d = by.get(e.id)
+    return d ? translate(e, d[0], d[1]) : e
+  })
+  return settle(reattach({ ...scene, elements }, new Set(by.keys())), moves.flatMap((m) => m.ids))
+}
+
+function unitBoxes(scene: Scene, units: readonly (readonly string[])[]): { ids: readonly string[]; box: Box }[] {
+  return units.flatMap((ids) => {
+    const box = held(scene, ids) ? null : sceneBounds(scene, new Set(ids))
+    return box ? [{ ids, box }] : []
+  })
+}
+
+/** Lines up units (groups or single elements, each a list of ids) with the outermost one on a side or their middle. */
+export function align(scene: Scene, units: readonly (readonly string[])[], to: AlignTo): Scene {
+  const items = unitBoxes(scene, units)
+  const all = union(items.map((i) => i.box))
+  if (items.length < 2 || !all) return scene
+  const moves = items.map(({ ids, box: b }) => {
+    let dx = 0
+    let dy = 0
+    if (to === 'left') dx = all.x - b.x
+    else if (to === 'center') dx = all.x + all.w / 2 - (b.x + b.w / 2)
+    else if (to === 'right') dx = all.x + all.w - (b.x + b.w)
+    else if (to === 'top') dy = all.y - b.y
+    else if (to === 'middle') dy = all.y + all.h / 2 - (b.y + b.h / 2)
+    else dy = all.y + all.h - (b.y + b.h)
+    return { ids, dx: round(dx), dy: round(dy) }
+  })
+  return shiftUnits(scene, moves)
+}
+
+/**
+ * Spaces units evenly along an axis between the outermost ones: equal gaps
+ * between them, or, where they overlap, equal steps between their middles.
+ */
+export function distribute(scene: Scene, units: readonly (readonly string[])[], axis: 'x' | 'y'): Scene {
+  const items = unitBoxes(scene, units)
+  if (items.length < 3) return scene
+  const pos = (b: Box) => (axis === 'x' ? b.x : b.y)
+  const size = (b: Box) => (axis === 'x' ? b.w : b.h)
+  const mid = (b: Box) => pos(b) + size(b) / 2
+  items.sort((a, b) => mid(a.box) - mid(b.box))
+  const start = Math.min(...items.map((i) => pos(i.box)))
+  const end = Math.max(...items.map((i) => pos(i.box) + size(i.box)))
+  const gap = (end - start - items.reduce((sum, i) => sum + size(i.box), 0)) / (items.length - 1)
+  const first = mid(items[0]!.box)
+  const step = (mid(items[items.length - 1]!.box) - first) / (items.length - 1)
+  let at = start
+  const moves = items.map(({ ids, box }, i) => {
+    let d: number
+    if (gap >= 0) {
+      d = at - pos(box)
+      at += size(box) + gap
+    } else {
+      d = first + i * step - mid(box)
+    }
+    d = round(d)
+    return axis === 'x' ? { ids, dx: d, dy: 0 } : { ids, dx: 0, dy: d }
+  })
+  return shiftUnits(scene, moves)
 }
 
 // ---------------------------------------------------------------------------
@@ -459,14 +807,23 @@ function point(v: unknown): Pt | null {
   return [coord(v[0]), coord(v[1])]
 }
 
-function common(o: Record<string, unknown>, id: string) {
-  return {
+function common(o: Record<string, unknown>, id: string): Common {
+  const out: Common = {
     id,
     stroke: isColor(o.stroke) ? o.stroke : ('ink' as Color),
     width: num(o.width, 0.5, 16, 2),
     dash: oneOf(o.dash, ['solid', 'dashed', 'dotted'] as const, 'solid'),
     seed: Math.floor(num(o.seed, 0, 2 ** 31 - 1, 1)),
   }
+  // Only what is set: older files and plain elements stay as they were.
+  if (Array.isArray(o.groups)) {
+    const groups = [...new Set(o.groups.slice(0, 4 * MAX_DEPTH).filter((g): g is string => typeof g === 'string' && ID.test(g)))].slice(0, MAX_DEPTH)
+    if (groups.length) out.groups = groups
+  }
+  if (o.locked === true) out.locked = true
+  // Checked against the other elements in sanitizeScene.
+  if (typeof o.frame === 'string' && ID.test(o.frame) && o.frame !== id) out.frame = o.frame
+  return out
 }
 
 function textStyle(o: Record<string, unknown>): TextStyle {
@@ -504,6 +861,13 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
       }
     case 'text':
       return { ...base, ...box(o), ...textStyle(o), type: 'text', align: oneOf(o.align, ['left', 'center', 'right'] as const, 'left') }
+    case 'frame':
+      return {
+        ...base, ...box(o), ...textStyle(o), type: 'frame',
+        align: oneOf(o.align, ['left', 'center', 'right'] as const, 'left'),
+        fill: o.fill === 'none' || !isColor(o.fill) ? 'none' : o.fill,
+        rounded: o.rounded === true,
+      }
     case 'image':
       if (typeof o.file !== 'string' || !files[o.file]) return null
       return { ...base, ...box(o), type: 'image', file: o.file, mono: o.mono === true }
@@ -564,5 +928,7 @@ export function sanitizeScene(raw: unknown, files: Record<string, FileData> = {}
     const ok = (b: Binding | null) => (b && boxes.has(b.id) ? b : null)
     return { ...e, start: ok(e.start), end: ok(e.end) }
   })
-  return pruneFiles({ version: 1, elements: clean, files: safeFiles, sketchy: o.sketchy === true })
+  // Frames only of existing frames, never in a circle, each below what lies in it.
+  const scene = { version: 1 as const, elements: untangle(clean), files: safeFiles, sketchy: o.sketchy === true }
+  return pruneFiles(orderFrames(scene))
 }
