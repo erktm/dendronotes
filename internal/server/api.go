@@ -116,6 +116,8 @@ func (s *Server) routes() []route {
 		{"GET", "/api/somas/{soma}/search", s.handleSearch, somaViewer},
 		{"GET", "/api/somas/{soma}/backlinks/{path...}", s.handleBacklinks, somaViewer},
 		{"GET", "/api/somas/{soma}/tags", s.handleTags, somaViewer},
+		{"GET", "/api/somas/{soma}/tasks", s.handleTasks, somaViewer},
+		{"POST", "/api/somas/{soma}/tasks/toggle", s.handleToggleTask, somaWriter},
 		{"GET", "/api/somas/{soma}/graph", s.handleGraph, somaViewer},
 		{"GET", "/api/somas/{soma}/events", s.handleEvents, somaViewer},
 		{"GET", "/api/somas/{soma}/poll", s.handlePoll, somaViewer},

@@ -211,3 +211,34 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestTasks(t *testing.T) {
+	src := "---\ntags: [x]\n- [ ] not a task, front matter\n---\n" +
+		"# Garden\n" +
+		"- [ ] Buy seeds 📅 2026-12-05 #garden #shop\n" +
+		"* [x] Dig beds\r\n" +
+		"  1. [ ] Water [due:: 2026-12-07] and #garden/beds\n" +
+		"- [ ]\n" +
+		"- [] no box\n" +
+		"- [ ]no space\n" +
+		"[ ] not a list\n" +
+		"```\n- [ ] in code\n```\n" +
+		"- [ ] `- [ ] code` stays text, #notatag in `code #x` 📅 2026-02-30\n"
+	got := Parse(src).Tasks
+	want := []Task{
+		{Line: 5, Text: "Buy seeds 📅 2026-12-05 #garden #shop", Raw: "- [ ] Buy seeds 📅 2026-12-05 #garden #shop", Due: "2026-12-05", Tags: []string{"garden", "shop"}},
+		{Line: 6, Done: true, Text: "Dig beds", Raw: "* [x] Dig beds"},
+		{Line: 7, Text: "Water [due:: 2026-12-07] and #garden/beds", Raw: "  1. [ ] Water [due:: 2026-12-07] and #garden/beds", Due: "2026-12-07", Tags: []string{"garden/beds"}},
+		{Line: 8, Text: "", Raw: "- [ ]"},
+		{Line: 15, Text: "`- [ ] code` stays text, #notatag in `code #x` 📅 2026-02-30", Raw: "- [ ] `- [ ] code` stays text, #notatag in `code #x` 📅 2026-02-30", Tags: []string{"notatag"}},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d tasks: %+v", len(got), got)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if g.Line != w.Line || g.Done != w.Done || g.Text != w.Text || g.Raw != w.Raw || g.Due != w.Due || strings.Join(g.Tags, ",") != strings.Join(w.Tags, ",") {
+			t.Errorf("task %d:\n got %+v\nwant %+v", i, g, w)
+		}
+	}
+}

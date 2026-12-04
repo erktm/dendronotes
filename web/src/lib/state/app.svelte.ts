@@ -137,7 +137,7 @@ class App {
   private focusNext: string | null = null
 
   /** What the sidebar shows. */
-  sidebarView = $state<'files' | 'search'>('files')
+  sidebarView = $state<'files' | 'search' | 'tasks'>('files')
   searchQuery = $state('')
   /** Bumped to move the focus into the search field. */
   searchFocus = $state(0)

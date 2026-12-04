@@ -1531,6 +1531,75 @@ paths:
                         tag: { type: string, example: garden/beds }
                         count: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/somas/{soma}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/soma"
+    get:
+      summary: The task items of all notes
+      description: >
+        Every `- [ ]` and `- [x]` list item outside code and front matter, with
+        its due date ("📅 2026-12-05" or "[due:: 2026-12-05]") and tags. Open
+        tasks with a date come first (the earliest first), then the others by
+        note and line. At most 5000; `complete` is false when there were more.
+      responses:
+        "200":
+          description: The tasks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, complete]
+                properties:
+                  complete: { type: boolean }
+                  tasks:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, line, done, text, raw, tags]
+                      properties:
+                        path: { type: string }
+                        line: { type: integer, description: 0-based. }
+                        done: { type: boolean }
+                        text: { type: string, description: What follows the box. }
+                        raw: { type: string, description: The whole line; send it back to tick the task. }
+                        due: { type: string, format: date }
+                        tags: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/somas/{soma}/tasks/toggle:
+    parameters:
+      - $ref: "#/components/parameters/soma"
+    post:
+      summary: Tick or untick a task
+      description: >
+        Flips the box of the task on `line` of the note at `path`. The line must
+        still read `raw` and be a task, otherwise nothing is written (409
+        `task_changed`). Pending edits of an open note are saved first; the
+        change is recorded in the history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, line, raw]
+              properties:
+                path: { type: string }
+                line: { type: integer }
+                raw: { type: string }
+      responses:
+        "200":
+          description: The task's new state and line.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  done: { type: boolean }
+                  raw: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/somas/{soma}/graph:
     parameters:
       - $ref: "#/components/parameters/soma"

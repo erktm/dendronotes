@@ -382,3 +382,51 @@ func (ix *Index) Tags(ctx context.Context) ([]TagCount, error) {
 	}
 	return out, rows.Err()
 }
+
+// Task is a task item of a note, for the task overview.
+type Task struct {
+	Path string   `json:"path"`
+	Line int      `json:"line"` // 0-based
+	Done bool     `json:"done"`
+	Text string   `json:"text"`
+	Raw  string   `json:"raw"`           // the whole line, sent back when ticking
+	Due  string   `json:"due,omitempty"` // YYYY-MM-DD
+	Tags []string `json:"tags"`
+}
+
+// MaxTasks bounds the task overview.
+const MaxTasks = 5000
+
+// Tasks lists the task items of all notes: open ones with a date first (the
+// earliest first), then the others by note and line. complete is false when
+// there were more than MaxTasks.
+func (ix *Index) Tasks(ctx context.Context) (tasks []Task, complete bool, err error) {
+	rows, err := ix.db.QueryContext(ctx, `SELECT n.path, t.line, t.done, t.text, t.raw, t.due, t.tags
+		FROM tasks t JOIN notes n ON n.id = t.note_id
+		ORDER BY t.done, t.due = '', t.due, n.path COLLATE NOCASE, t.line
+		LIMIT ?`, MaxTasks+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := []Task{}
+	for rows.Next() {
+		var t Task
+		var tags string
+		if err := rows.Scan(&t.Path, &t.Line, &t.Done, &t.Text, &t.Raw, &t.Due, &tags); err != nil {
+			return nil, false, err
+		}
+		t.Tags = []string{}
+		if tags != "" {
+			t.Tags = strings.Split(tags, "\n")
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(out) > MaxTasks {
+		return out[:MaxTasks], false, nil
+	}
+	return out, true, nil
+}

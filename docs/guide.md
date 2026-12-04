@@ -43,6 +43,13 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   `#garden/beds`; case and accents are ignored. A result opens the note at the matching line.
   With an empty search field, the panel lists all tags.
 - **Tags.** `#tag` anywhere in the text (not in code) or a `tags:` list in the front matter.
+- **Tasks.** `- [ ] something` in any note is a task, `- [x]` a finished one. The tasks button
+  in the rail lists the tasks of all notes, open, done or all, grouped by when they are due
+  (overdue, today, the next 7 days, later, no date) or by note. A due date is written the way
+  Obsidian's Tasks plugin does, `📅 2026-12-24`, or as `[due:: 2026-12-24]`. The filter finds
+  words and `#tags` (`#garden` also finds `#garden/beds`). A click on a task opens its note at
+  that line; its box ticks it right there, also while the note is open somewhere. A task that
+  changed in the meantime is not ticked; the list is loaded again instead.
 - **File tree.** Drag entries onto a folder to move them. ⌘-click (Ctrl-click) picks several
   entries and Shift-click a range; the bar above the tree moves them to another folder or
   deletes them together, and dragging one of them takes them all along. The sort button above

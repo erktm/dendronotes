@@ -30,7 +30,7 @@ import (
 
 // schemaVersion is stored as PRAGMA user_version; a different value makes
 // Open discard the database and build a new one.
-const schemaVersion = 3
+const schemaVersion = 4
 
 // FileName is the database file inside the data directory.
 const FileName = "index.db"
@@ -70,6 +70,16 @@ CREATE TABLE tags (
 );
 CREATE INDEX tags_fold ON tags(fold);
 CREATE INDEX tags_note ON tags(note_id);
+CREATE TABLE tasks (
+	note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+	line    INTEGER NOT NULL,
+	done    INTEGER NOT NULL,
+	text    TEXT NOT NULL,
+	raw     TEXT NOT NULL,
+	due     TEXT NOT NULL,
+	tags    TEXT NOT NULL
+);
+CREATE INDEX tasks_note ON tasks(note_id);
 CREATE VIRTUAL TABLE fts USING fts5(title, path, body, tokenize = 'unicode61 remove_diacritics 2');
 `
 
@@ -455,7 +465,7 @@ func putNote(tx *sql.Tx, p string, size, mtime int64, etag, content string) erro
 	if err != nil {
 		return fmt.Errorf("index %s: %w", p, err)
 	}
-	for _, q := range []string{`DELETE FROM synapses WHERE note_id = ?`, `DELETE FROM file_refs WHERE note_id = ?`, `DELETE FROM tags WHERE note_id = ?`, `DELETE FROM fts WHERE rowid = ?`} {
+	for _, q := range []string{`DELETE FROM synapses WHERE note_id = ?`, `DELETE FROM file_refs WHERE note_id = ?`, `DELETE FROM tags WHERE note_id = ?`, `DELETE FROM tasks WHERE note_id = ?`, `DELETE FROM fts WHERE rowid = ?`} {
 		if _, err := tx.Exec(q, id); err != nil {
 			return err
 		}
@@ -482,6 +492,12 @@ func putNote(tx *sql.Tx, p string, size, mtime int64, etag, content string) erro
 	}
 	for _, t := range doc.Tags {
 		if _, err := tx.Exec(`INSERT INTO tags (note_id, tag, fold) VALUES (?, ?, ?)`, id, t, mdparse.Fold(t)); err != nil {
+			return err
+		}
+	}
+	for _, t := range doc.Tasks {
+		if _, err := tx.Exec(`INSERT INTO tasks (note_id, line, done, text, raw, due, tags) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			id, t.Line, t.Done, t.Text, t.Raw, t.Due, strings.Join(t.Tags, "\n")); err != nil {
 			return err
 		}
 	}

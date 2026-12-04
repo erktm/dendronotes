@@ -8,6 +8,7 @@
     view,
     onfiles,
     onsearch,
+    ontasks,
     onopensettings,
     graph,
     ongraph,
@@ -17,9 +18,10 @@
     ontutorials,
   }: {
     /** What the open sidebar shows; null when it is closed or the graph or admin area is open. */
-    view: 'files' | 'search' | null
+    view: 'files' | 'search' | 'tasks' | null
     onfiles: () => void
     onsearch: () => void
+    ontasks: () => void
     onopensettings: () => void
     /** The graph view is open. */
     graph: boolean
@@ -62,6 +64,17 @@
       <circle cx="10.5" cy="10.5" r="6" />
       <path d="m15 15 5 5" />
     </svg>
+  </button>
+  <button
+    class="item"
+    class:active={view === 'tasks'}
+    type="button"
+    aria-label={strings.nav.tasks}
+    aria-pressed={view === 'tasks'}
+    title={strings.tasks.open}
+    onclick={ontasks}
+  >
+    <Icon name="task" size={20} />
   </button>
 
   <button

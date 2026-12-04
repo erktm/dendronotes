@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import FileTree from './FileTree.svelte'
   import SearchPanel from './SearchPanel.svelte'
+  import TasksPanel from './TasksPanel.svelte'
   import SomaSwitcher from './SomaSwitcher.svelte'
   import Icon from './Icon.svelte'
   import StatusChip from './StatusChip.svelte'
@@ -75,9 +76,11 @@
   }
 </script>
 
-<aside class="sidebar" aria-label={app.sidebarView === 'search' ? strings.search.title : strings.nav.files}>
+<aside class="sidebar" aria-label={app.sidebarView === 'search' ? strings.search.title : app.sidebarView === 'tasks' ? strings.tasks.title : strings.nav.files}>
   {#if app.sidebarView === 'search'}
     <SearchPanel />
+  {:else if app.sidebarView === 'tasks'}
+    <TasksPanel />
   {:else}
   <header class="head">
     <Wordmark />
@@ -133,7 +136,7 @@
 
   <footer class="foot">
     <StatusChip state={shownState} />
-    {#if app.sidebarView !== 'search' && app.can.organize}
+    {#if app.sidebarView === 'files' && app.can.organize}
       <button type="button" class="trash" aria-label={strings.trash.open} title={strings.trash.open} onclick={() => (app.trashOpen = true)}>
         <Icon name="trash" size={16} />
       </button>
