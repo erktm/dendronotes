@@ -14,6 +14,7 @@
   import TreeInput from './TreeInput.svelte'
   import Icon from './Icon.svelte'
   import { app, entryKind } from '../lib/state/app.svelte'
+  import { templateLabel } from '../lib/daily'
   import { isDrawingPath } from '../lib/drawing/paths'
   import { router } from '../lib/router.svelte'
   import { cssVars } from '../lib/actions'
@@ -218,7 +219,8 @@
           <TreeInput
             depth={depth + 1}
             kind={entryKind(creating.kind)}
-            onsubmit={(name) => app.createEntry(entryKind(creating.kind), node.path, name)}
+            hint={creating.template ? strings.tree.fromTemplate(templateLabel(app.somaSettings, creating.template)) : undefined}
+            onsubmit={(name) => app.createEntry(entryKind(creating.kind), node.path, name, creating.template)}
           />
         </li>
       {/if}
