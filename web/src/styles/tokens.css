@@ -144,6 +144,18 @@
 }
 
 /*
+ * Native controls (checkboxes, date fields, scroll bars) take the chosen theme
+ * too; without a choice they follow the system (<meta name="color-scheme">).
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/*
  * Palettes. Every palette defines the same tokens in the same three blocks
  * (light, dark by system, dark by choice); palettes.test.ts checks that and
  * the contrast of the text colors.

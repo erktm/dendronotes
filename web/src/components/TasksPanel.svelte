@@ -340,7 +340,6 @@
   }
   .new-due {
     flex: 1;
-    color-scheme: light dark;
   }
   .add-btn {
     flex: none;
