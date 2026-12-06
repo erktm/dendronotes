@@ -382,6 +382,7 @@ export function sanitizeDiagram(svg: string): SVGSVGElement | null {
     ADD_FORBID_CONTENTS: ['foreignObject'],
     RETURN_DOM_FRAGMENT: true,
   })
+  if (!fragment) return null
   const root = fragment.firstElementChild
   return fragment.childElementCount === 1 && root?.localName === 'svg' ? (root as SVGSVGElement) : null
 }
