@@ -12,6 +12,7 @@ describe('router', () => {
     })
     expect(parse('/s/k3xq7m2a9b')).toMatchObject({ soma: 'k3xq7m2a9b', notePath: null, view: 'soma' })
     expect(parse('/s/k3xq7m2a9b/graph')).toMatchObject({ soma: 'k3xq7m2a9b', view: 'graph' })
+    expect(parse('/s/k3xq7m2a9b/calendar')).toMatchObject({ soma: 'k3xq7m2a9b', view: 'calendar', notePath: null })
     expect(parse('/admin')).toMatchObject({ view: 'admin', adminTab: 'users' })
     expect(parse('/admin/audit')).toMatchObject({ view: 'admin', adminTab: 'audit' })
   })

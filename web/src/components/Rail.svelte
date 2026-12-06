@@ -13,6 +13,8 @@
     onopensettings,
     graph,
     ongraph,
+    calendar,
+    oncalendar,
     admin,
     onadmin,
     tutorials,
@@ -27,6 +29,9 @@
     /** The graph view is open. */
     graph: boolean
     ongraph: () => void
+    /** The calendar is open. */
+    calendar: boolean
+    oncalendar: () => void
     /** The admin area is open. */
     admin: boolean
     onadmin: () => void
@@ -77,6 +82,18 @@
   >
     <Icon name="task" size={20} />
     {#if tasksStore.overdue}<span class="badge" aria-hidden="true">{tasksStore.overdue > 99 ? '99+' : tasksStore.overdue}</span>{/if}
+  </button>
+
+  <button
+    class="item"
+    class:active={calendar}
+    type="button"
+    aria-label={strings.calendar.title}
+    aria-pressed={calendar}
+    title={calendar ? strings.calendar.close : strings.calendar.open}
+    onclick={oncalendar}
+  >
+    <Icon name="calendar" size={20} />
   </button>
 
   <button

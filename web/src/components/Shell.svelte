@@ -122,7 +122,7 @@
 
   $effect(() => {
     document.title = strings.app.title(
-      router.view === 'admin' ? strings.admin.title : router.view === 'tutorials' ? strings.tutorials.title : router.graph ? strings.graph.title : app.note ? displayName(app.note.path) : app.soma?.name,
+      router.view === 'admin' ? strings.admin.title : router.view === 'tutorials' ? strings.tutorials.title : router.graph ? strings.graph.title : router.view === 'calendar' ? strings.calendar.title : app.note ? displayName(app.note.path) : app.soma?.name,
     )
   })
 
@@ -157,8 +157,14 @@
     else router.goGraph()
   }
 
-  /** The graph, the admin area or the tutorials fill the main area instead of a note. */
-  const mainView = $derived(router.view === 'admin' || router.view === 'tutorials' || router.graph)
+  /** Opens the calendar, or returns to the last note from it. */
+  function toggleCalendar() {
+    if (router.view === 'calendar') void app.navigate(app.lastNotePath)
+    else router.goCalendar()
+  }
+
+  /** The graph, the calendar, the admin area or the tutorials fill the main area instead of a note. */
+  const mainView = $derived(router.view === 'admin' || router.view === 'tutorials' || router.view === 'calendar' || router.graph)
 
   /**
    * The rail works like tabs: only one entry is marked. From the graph or the
@@ -170,6 +176,7 @@
       keepSidebar = true // on phones the route change would close it again
       if (router.view === 'admin') toggleAdmin()
       else if (router.view === 'tutorials') toggleTutorials()
+      else if (router.view === 'calendar') toggleCalendar()
       else toggleGraph()
     } else if (sidebarOpen && app.sidebarView === panel) {
       sidebarOpen = false
@@ -345,6 +352,8 @@
     onopensettings={() => (app.settingsOpen = true)}
     graph={router.graph}
     ongraph={toggleGraph}
+    calendar={router.view === 'calendar'}
+    oncalendar={toggleCalendar}
     admin={router.view === 'admin'}
     onadmin={toggleAdmin}
     tutorials={router.view === 'tutorials'}
@@ -506,6 +515,13 @@
           {#key app.somaId}
             <GraphView center={app.lastNotePath} />
           {/key}
+        {:else if router.view === 'calendar'}
+          <!-- Loaded on demand: the main bundle is close to its limit. -->
+          {#await import('./CalendarView.svelte') then m}
+            {#key app.somaId}
+              <m.default />
+            {/key}
+          {/await}
         {:else if app.note}
           {#key app.note}
             <NoteView session={app.note} />

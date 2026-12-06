@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon, { type IconName } from './Icon.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { router } from '../lib/router.svelte'
   import { fuzzyMatch, highlightChunks } from '../lib/fuzzy'
   import { dirname, displayName, nameProblem } from '../lib/paths'
   import { strings } from '../lib/strings'
@@ -19,7 +20,7 @@
     run: () => void
   }
 
-  /** Commands the switcher offers besides notes: the daily notes. */
+  /** Commands the switcher offers besides notes: the daily notes and the calendar. */
   const commands = $derived.by((): Command[] => {
     if (!app.somaId) return []
     const list: Command[] = [
@@ -29,6 +30,7 @@
     const next = app.adjacentDaily(1)
     if (prev) list.push({ id: 'previous', label: strings.daily.previous, words: ['previous', 'daily'], icon: 'calendar', run: () => void app.navigate(prev) })
     if (next) list.push({ id: 'next', label: strings.daily.next, words: ['next', 'daily'], icon: 'calendar', run: () => void app.navigate(next) })
+    list.push({ id: 'calendar', label: strings.calendar.switcher, words: ['calendar', 'tasks', 'due', 'deadline'], icon: 'calendar', run: () => router.goCalendar() })
     return list
   })
 

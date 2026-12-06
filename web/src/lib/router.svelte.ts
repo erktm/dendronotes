@@ -5,12 +5,13 @@ import { encodePath } from './paths'
 //   /s/<soma>              a soma without an open note
 //   /s/<soma>/n/<path>     a note
 //   /s/<soma>/graph        the graph
+//   /s/<soma>/calendar     the calendar of due tasks
 //   /s/<soma>/l/<id>       an internal link: opens the entry wherever it is now
 //   /admin, /admin/<tab>   the admin area
 //   /tutorials, /tutorials/<topic>  the tutorials
 // The server answers every such URL with index.html, so links and reloads work.
 
-export type View = 'soma' | 'graph' | 'admin' | 'tutorials'
+export type View = 'soma' | 'graph' | 'calendar' | 'admin' | 'tutorials'
 
 export interface Route {
   soma: string | null
@@ -23,7 +24,7 @@ export interface Route {
   topic?: string
 }
 
-const SOMA = /^\/s\/([a-z0-9]{1,40})(?:\/(n\/.+|graph|l\/[a-z0-9]{1,40}))?\/?$/
+const SOMA = /^\/s\/([a-z0-9]{1,40})(?:\/(n\/.+|graph|calendar|l\/[a-z0-9]{1,40}))?\/?$/
 
 export function parse(pathname: string): Route {
   if (pathname === '/tutorials' || pathname.startsWith('/tutorials/')) {
@@ -37,6 +38,7 @@ export function parse(pathname: string): Route {
   const soma = m[1]!
   const rest = m[2]
   if (rest === 'graph') return { soma, notePath: null, view: 'graph', adminTab: '' }
+  if (rest === 'calendar') return { soma, notePath: null, view: 'calendar', adminTab: '' }
   if (rest?.startsWith('l/')) return { soma, notePath: null, view: 'soma', adminTab: '', link: rest.slice(2) }
   if (rest?.startsWith('n/')) {
     try {
@@ -59,6 +61,7 @@ function format(r: Route): string {
   if (r.view === 'tutorials') return r.topic ? `/tutorials/${r.topic}` : '/tutorials'
   if (!r.soma) return '/'
   if (r.view === 'graph') return `/s/${r.soma}/graph`
+  if (r.view === 'calendar') return `/s/${r.soma}/calendar`
   if (r.link) return `/s/${r.soma}/l/${r.link}`
   return r.notePath ? noteURL(r.soma, r.notePath) : `/s/${r.soma}`
 }
@@ -116,6 +119,10 @@ class Router {
 
   goGraph(): void {
     this.push({ soma: this.soma, notePath: null, view: 'graph', adminTab: '' }, false)
+  }
+
+  goCalendar(): void {
+    this.push({ soma: this.soma, notePath: null, view: 'calendar', adminTab: '' }, false)
   }
 
   /** Opens the tutorials (a topic, or the first one). */

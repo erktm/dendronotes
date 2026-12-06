@@ -1214,6 +1214,28 @@ export const strings = {
     clear: 'Clear the filter',
   },
 
+  calendar: {
+    title: 'Calendar',
+    open: 'Calendar of due tasks',
+    close: 'Back to the note',
+    modes: { day: 'Day', week: 'Week', month: 'Month' } as Record<string, string>,
+    modeLabel: 'Show a day, a week or a month',
+    previous: { day: 'Previous day', week: 'Previous week', month: 'Previous month' } as Record<string, string>,
+    next: { day: 'Next day', week: 'Next week', month: 'Next month' } as Record<string, string>,
+    today: 'Today',
+    showDone: 'Show done',
+    filter: 'Filter tasks',
+    placeholder: 'Filter by words or #tag',
+    more: (n: number) => `+${n} more`,
+    showDay: (day: string) => `Show ${day}`,
+    overdue: 'Overdue',
+    due: 'Due this day',
+    nothing: 'Nothing due on this day.',
+    none: 'No tasks with a due date yet. Give a task a date, such as “- [ ] Pay the rent 📅 2026-12-24”, and it appears here.',
+    noneShown: 'No tasks match.',
+    switcher: 'Calendar of due tasks',
+  },
+
   soma: {
     label: 'Soma',
     treeLabel: 'Notes in this soma',
