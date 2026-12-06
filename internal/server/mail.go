@@ -40,6 +40,8 @@ type mailer struct {
 	lastErr  string
 	lastAt   time.Time // last failure
 	lastSent time.Time
+
+	remindedAt time.Time // last task reminder run (only the mail loop uses it)
 }
 
 func newMailer(cfg config.Mail, base string) (*mailer, error) {
@@ -123,7 +125,8 @@ func (s *Server) queueMailTo(ctx context.Context, addr, name, kind string, d mai
 	}
 }
 
-// mailLoop delivers the outbox and writes the digests until ctx ends.
+// mailLoop delivers the outbox and writes the digests and task reminders
+// until ctx ends.
 func (s *Server) mailLoop(ctx context.Context) {
 	poll := time.NewTicker(mailPoll)
 	defer poll.Stop()
@@ -138,6 +141,7 @@ func (s *Server) mailLoop(ctx context.Context) {
 		case <-poll.C:
 		case <-digest.C:
 			s.sendDigests(ctx, time.Now())
+			s.maybeRemind(ctx, time.Now())
 			if err := s.store.CleanPasswordTokens(ctx); err != nil {
 				s.log.Error("cleaning password tokens", "err", err)
 			}

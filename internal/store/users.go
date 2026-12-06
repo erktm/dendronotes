@@ -49,6 +49,10 @@ type User struct {
 	// Which notifications reach the account by email as well.
 	MailComments bool `json:"mailComments"`
 	MailShares   bool `json:"mailShares"`
+	// MailTasks: a reminder each morning of tasks due soon or overdue
+	// (task_mail.go in the server), at 7:00 in TimeZone (IANA, empty: UTC).
+	MailTasks bool   `json:"mailTasks"`
+	TimeZone  string `json:"timeZone"`
 	// TwoFactor: signing in with the password also needs a code
 	// (twofactor.go).
 	TwoFactor bool `json:"twoFactor"`
@@ -62,7 +66,7 @@ func (u User) Name() string {
 	return u.Username
 }
 
-const userCols = `id, username, display_name, email, role, source, password_hash, oidc_issuer, oidc_subject, ldap_id, disabled, created_at, last_login_at, avatar_style, avatar_photo, mail_comments, mail_shares, two_factor_at`
+const userCols = `id, username, display_name, email, role, source, password_hash, oidc_issuer, oidc_subject, ldap_id, disabled, created_at, last_login_at, avatar_style, avatar_photo, mail_comments, mail_shares, two_factor_at, mail_tasks, time_zone`
 
 // userRow receives the columns of userCols.
 type userRow struct {
@@ -76,7 +80,7 @@ func (r *userRow) dest() []any {
 	u := &r.u
 	return []any{&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.Role, &u.Source, &u.PasswordHash,
 		&u.OIDCIssuer, &u.OIDCSubject, &u.LDAPID, &u.Disabled, &r.created, &r.login, &r.style, &r.photo,
-		&u.MailComments, &u.MailShares, &r.twoFactor}
+		&u.MailComments, &u.MailShares, &r.twoFactor, &u.MailTasks, &u.TimeZone}
 }
 
 func (r *userRow) user() User {
@@ -194,6 +198,8 @@ type UserUpdate struct {
 	Username     *string
 	MailComments *bool
 	MailShares   *bool
+	MailTasks    *bool
+	TimeZone     *string
 }
 
 // UpdateUser applies the changes; ErrNotFound for unknown accounts.
@@ -226,6 +232,12 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, up UserUpdate) (User, 
 	}
 	if up.MailShares != nil {
 		add("mail_shares", *up.MailShares)
+	}
+	if up.MailTasks != nil {
+		add("mail_tasks", *up.MailTasks)
+	}
+	if up.TimeZone != nil {
+		add("time_zone", *up.TimeZone)
 	}
 	if len(sets) > 0 {
 		res, err := s.db.ExecContext(ctx, `UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = ?`, append(args, id)...)

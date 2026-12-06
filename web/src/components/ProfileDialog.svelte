@@ -45,10 +45,15 @@
     }
   }
 
-  async function setMail(key: 'mailComments' | 'mailShares', on: boolean) {
+  // The time zone of the task reminders: the browser's, sent when they are
+  // turned on or when the person picks it later.
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
+  const zone = $derived(app.user?.timeZone || 'UTC')
+
+  async function setMail(key: 'mailComments' | 'mailShares' | 'mailTasks', on: boolean, timeZone?: string) {
     busy = true
     try {
-      app.setUser(await api.updateProfile({ [key]: on }))
+      app.setUser(await api.updateProfile({ [key]: on, ...(timeZone !== undefined && { timeZone }) }))
       app.toast(strings.profile.mailSaved, 'info')
     } catch (err) {
       app.toast(errorMessage(err))
@@ -127,6 +132,25 @@
           />
           {strings.profile.mailShares}
         </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={app.user.mailTasks}
+            disabled={busy || !app.user.email}
+            onchange={(e) => void setMail('mailTasks', e.currentTarget.checked, e.currentTarget.checked ? browserZone : undefined)}
+          />
+          {strings.profile.mailTasks}
+        </label>
+        {#if app.user.mailTasks}
+          <p class="hint zone">
+            {strings.profile.mailTasksZone(zone)}
+            {#if browserZone && browserZone !== zone}
+              <button type="button" class="link" disabled={busy} onclick={() => void setMail('mailTasks', true, browserZone)}>
+                {strings.profile.useZone(browserZone)}
+              </button>
+            {/if}
+          </p>
+        {/if}
         <p class="hint">{strings.profile.mailSecurity}</p>
       </div>
     {/if}
@@ -248,6 +272,20 @@
   label.check input {
     margin: 3px 0 0;
     accent-color: var(--accent);
+  }
+  .zone {
+    margin-left: calc(13px + var(--space-2));
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+  .link:hover {
+    text-decoration: underline;
   }
   .error {
     margin: 8px 0 0;

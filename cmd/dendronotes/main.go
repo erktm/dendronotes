@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+	// Time zones work without the system's database too (task reminders
+	// in each account's time zone).
+	_ "time/tzdata"
 
 	"dendronotes/internal/config"
 	"dendronotes/internal/server"

@@ -154,6 +154,8 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		Email        *string `json:"email"`
 		MailComments *bool   `json:"mailComments"`
 		MailShares   *bool   `json:"mailShares"`
+		MailTasks    *bool   `json:"mailTasks"`
+		TimeZone     *string `json:"timeZone"`
 	}
 	if err := httpx.DecodeJSON(w, r, &body, 4096); err != nil {
 		httpx.WriteDecodeError(w, err)
@@ -163,7 +165,15 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	up.MailComments, up.MailShares = body.MailComments, body.MailShares
+	if body.TimeZone != nil {
+		tz := strings.TrimSpace(*body.TimeZone)
+		if !validTimeZone(tz) {
+			httpx.Error(w, http.StatusBadRequest, "invalid_time_zone")
+			return
+		}
+		up.TimeZone = &tz
+	}
+	up.MailComments, up.MailShares, up.MailTasks = body.MailComments, body.MailShares, body.MailTasks
 	u, _ := auth.UserFrom(r.Context())
 	managed := (u.Source == store.SourceOIDC && s.sso != nil) || u.Source == store.SourceLDAP
 	if managed && (body.DisplayName != nil || body.Email != nil) {

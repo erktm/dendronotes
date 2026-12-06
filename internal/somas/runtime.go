@@ -44,6 +44,7 @@ type Runtime struct {
 	stop     context.CancelFunc
 	done     chan struct{}
 	watching chan struct{} // closed once changes on disk are followed
+	synced   chan struct{} // closed once the index caught up with the soma
 	users    atomic.Int64  // requests and streams currently using the soma
 	lastUsed atomic.Int64  // unix nanoseconds
 }
@@ -59,7 +60,7 @@ func newRuntime(id string, sm *soma.Soma, indexDir, historyFile string, rescan t
 		return nil, err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	rt := &Runtime{ID: id, Soma: sm, Index: ix, History: hist, Hub: events.NewHub(maxStreams), moved: moved, log: log, stop: stop, done: make(chan struct{}), watching: make(chan struct{})}
+	rt := &Runtime{ID: id, Soma: sm, Index: ix, History: hist, Hub: events.NewHub(maxStreams), moved: moved, log: log, stop: stop, done: make(chan struct{}), watching: make(chan struct{}), synced: make(chan struct{})}
 	rt.Collab = collab.New(collab.Options{
 		Soma:     sm,
 		MaxBytes: maxNote,
@@ -156,6 +157,10 @@ func (rt *Runtime) pruneHistory(days int) {
 // could not start and periodic rescans take over.
 func (rt *Runtime) Watching() <-chan struct{} { return rt.watching }
 
+// Synced is closed once the index caught up with the soma after it was
+// opened: changes made while it was closed are in by then.
+func (rt *Runtime) Synced() <-chan struct{} { return rt.synced }
+
 // follow brings the index up to date with the soma, then follows changes via
 // the file system watcher and periodic rescans until ctx is done.
 func (rt *Runtime) follow(ctx context.Context, rescan time.Duration) {
@@ -181,6 +186,7 @@ func (rt *Runtime) follow(ctx context.Context, rescan time.Duration) {
 		_, err := rt.Index.Sync(ctx)
 		if err == nil {
 			rt.log.Debug("index synchronized", "took", time.Since(start).Round(time.Millisecond).String())
+			close(rt.synced)
 			break
 		}
 		if ctx.Err() != nil {

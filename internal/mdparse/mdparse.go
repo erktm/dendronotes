@@ -107,6 +107,28 @@ func parseTasks(src, masked string) []Task {
 	return out
 }
 
+var (
+	labelDue   = regexp.MustCompile(`\s*(?:📅\x{FE0F}?[ \t]*|\[due::[ \t]*)\d{4}-\d{2}-\d{2}\]?`)
+	labelTask  = regexp.MustCompile(`(?i)(^|\s)#task(\s|$)`)
+	labelSpace = regexp.MustCompile(`\s{2,}`)
+)
+
+// TaskLabel is a task's text without its due date and #task, as the app
+// shows it (taskLabel in web/src/lib/tasks.ts; both run the cases in
+// web/src/lib/testdata/tasks.json).
+func TaskLabel(text string) string {
+	s := labelDue.ReplaceAllString(text, "")
+	for {
+		// A #task right after another one shares the space between them.
+		t := labelTask.ReplaceAllString(s, "${1}${2}")
+		if t == s {
+			break
+		}
+		s = t
+	}
+	return strings.TrimSpace(labelSpace.ReplaceAllString(s, " "))
+}
+
 // attachmentExtensions are file types that are attachments, never notes.
 var attachmentExtensions = map[string]bool{
 	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true,

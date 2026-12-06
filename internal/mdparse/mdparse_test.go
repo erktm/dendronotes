@@ -242,3 +242,24 @@ func TestTasks(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedTaskLabels(t *testing.T) {
+	data, err := os.ReadFile("../../web/src/lib/testdata/tasks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Labels []struct{ Text, Label string } `json:"labels"`
+	}
+	if err := json.Unmarshal(data, &shared); err != nil {
+		t.Fatal(err)
+	}
+	if len(shared.Labels) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range shared.Labels {
+		if got := TaskLabel(c.Text); got != c.Label {
+			t.Errorf("TaskLabel(%q) = %q, want %q", c.Text, got, c.Label)
+		}
+	}
+}

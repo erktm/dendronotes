@@ -389,6 +389,24 @@ var migrations = []string{
 		code_hash TEXT NOT NULL,
 		PRIMARY KEY (user_id, code_hash)
 	);`,
+	// 18: e-mail reminders of tasks due soon or overdue (only on request).
+	// time_zone is the account's IANA zone (empty: UTC), tasks_mailed_on the
+	// local day (YYYY-MM-DD) of the last reminder run for it. task_reminders
+	// remembers what was mentioned, so each task is named once per date and
+	// stage; task_key is the SHA-256 of the note's path and the task's text.
+	`ALTER TABLE users ADD COLUMN mail_tasks INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN time_zone TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN tasks_mailed_on TEXT NOT NULL DEFAULT '';
+	CREATE TABLE task_reminders (
+		user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		soma_id  TEXT NOT NULL REFERENCES somas(id) ON DELETE CASCADE,
+		task_key TEXT NOT NULL,
+		due      TEXT NOT NULL,
+		stage    TEXT NOT NULL CHECK (stage IN ('soon', 'overdue')),
+		sent_at  INTEGER NOT NULL,
+		PRIMARY KEY (user_id, soma_id, task_key, due, stage)
+	) WITHOUT ROWID;
+	CREATE INDEX task_reminders_sent ON task_reminders(sent_at);`,
 }
 
 // rebuilds are the migrations (by index) that recreate a table others refer

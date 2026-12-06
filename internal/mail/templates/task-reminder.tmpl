@@ -1,0 +1,16 @@
+{{define "subject"}}{{if and (eq (len .Tasks) 1) (eq .More 0)}}{{with index .Tasks 0}}{{if .Overdue}}Overdue{{else}}{{.Status}}{{end}}: {{.Label}}{{end}}{{else if .OverdueCount}}{{.OverdueCount}} {{if eq .OverdueCount 1}}task{{else}}tasks{{end}} overdue{{if .SoonCount}}, {{.SoonCount}} due soon{{end}}{{else}}{{.SoonCount}} tasks due soon{{end}}{{end}}
+{{define "button"}}Open the calendar{{end}}
+{{define "text"}}{{if .OverdueCount}}{{if eq .OverdueCount 1}}A task is overdue{{else}}{{.OverdueCount}} tasks are overdue{{end}}{{if .SoonCount}}, and {{if eq .SoonCount 1}}one is{{else}}{{.SoonCount}} are{{end}} due soon{{end}}:{{else}}{{if eq .SoonCount 1}}A task is due soon{{else}}{{.SoonCount}} tasks are due soon{{end}}:{{end}}{{range .Tasks}}
+
+{{.Label}}
+  {{.Status}} ({{.Due}}), in {{.Note}} ({{.Soma}})
+  {{.URL}}{{end}}{{if .More}}
+
+And {{.More}} more.{{end}}{{end}}
+{{define "html"}}<p style="margin:0 0 12px;">{{if .OverdueCount}}{{if eq .OverdueCount 1}}A task is overdue{{else}}{{.OverdueCount}} tasks are overdue{{end}}{{if .SoonCount}}, and {{if eq .SoonCount 1}}one is{{else}}{{.SoonCount}} are{{end}} due soon{{end}}:{{else}}{{if eq .SoonCount 1}}A task is due soon{{else}}{{.SoonCount}} tasks are due soon{{end}}:{{end}}</p>
+{{range .Tasks}}<div style="margin:0 0 12px;padding:8px 12px;border-left:3px solid {{if .Overdue}}#c0392b{{else}}#b7791f{{end}};background:#f7f7f5;">
+<p style="margin:0 0 2px;"><a href="{{.URL}}" style="color:#1c1c1b;font-weight:600;">{{.Label}}</a></p>
+<p style="margin:0;font-size:13px;color:#6b6b68;"><span style="color:{{if .Overdue}}#a93226{{else}}#8a5a12{{end}};">{{.Status}}</span> ({{.Due}}), in {{.Note}} ({{.Soma}})</p>
+</div>
+{{end}}{{if .More}}<p style="margin:0 0 12px;color:#6b6b68;">And {{.More}} more.</p>
+{{end}}{{end}}

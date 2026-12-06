@@ -45,6 +45,10 @@ export interface User {
   mailComments: boolean
   /** An e-mail when a soma is shared with the account. */
   mailShares: boolean
+  /** Each morning at 7:00 an e-mail of the tasks due soon or overdue. */
+  mailTasks?: boolean
+  /** The IANA time zone of those reminders; empty means UTC. */
+  timeZone?: string
   /** Signing in with the password also asks for a code. */
   twoFactor?: boolean
 }
@@ -340,7 +344,14 @@ export const searchPeople = (q: string, signal?: AbortSignal) =>
   request<{ users: Person[]; groups: Group[] }>('GET', `/api/users/search?q=${encodeURIComponent(q)}`, { signal })
 export const deleteSoma = (id: string) => request<{ id: string }>('DELETE', `/api/somas/${encodeURIComponent(id)}`)
 
-export const updateProfile = (body: { displayName?: string; email?: string; mailComments?: boolean; mailShares?: boolean }) =>
+export const updateProfile = (body: {
+  displayName?: string
+  email?: string
+  mailComments?: boolean
+  mailShares?: boolean
+  mailTasks?: boolean
+  timeZone?: string
+}) =>
   request<User>('PATCH', '/api/me', { body })
 export const setAvatar = (style: AvatarStyle) => request<User>('PUT', '/api/me/avatar', { body: style })
 /** A square PNG (64 … 512 pixels) the browser has cropped. */

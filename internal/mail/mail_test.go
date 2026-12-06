@@ -113,6 +113,11 @@ func TestRenderEveryKind(t *testing.T) {
 		How: "admin", TokenName: evil, Scope: "read", NewEmail: "new@example.org",
 		SetPasswordURL: "https://notes.example.org/reset-password#t", Expires: "7 days", Host: "smtp.example.org",
 		Change: "off",
+		Tasks: []Task{
+			{Label: evil, Note: "Plan", Soma: "Team", Due: "Dec 3, 2026", Status: "Overdue by 2 days", Overdue: true, URL: "https://notes.example.org/s/abc/n/Plan.md"},
+			{Label: "Water the beds", Note: "Garden", Soma: evil, Due: "Dec 6, 2026", Status: "Due tomorrow", URL: "https://notes.example.org/s/abc/n/Garden.md"},
+		},
+		OverdueCount: 1, SoonCount: 1,
 	}
 	for _, k := range Kinds {
 		m, err := r.Render(k, "anna@example.org", d)
@@ -152,6 +157,24 @@ func TestRenderEveryKind(t *testing.T) {
 	}
 	if m, _ := r.Render(KindTwoFactor, "anna@example.org", Data{Name: "Anna", Username: "anna", Change: "off", Actor: "Ben"}); !strings.Contains(m.Text, "Ben, an administrator, turned off") {
 		t.Errorf("two-factor off by an admin:\n%s", m.Text)
+	}
+	for _, c := range []struct {
+		tasks                []Task
+		overdue, soon, more  int
+		subject, text, notIn string
+	}{
+		{d.Tasks[:1], 1, 0, 0, "Overdue: " + evil, "A task is overdue:", "more"},
+		{d.Tasks[1:], 0, 1, 0, "Due tomorrow: Water the beds", "A task is due soon:", "overdue"},
+		{d.Tasks, 1, 1, 0, "1 task overdue, 1 due soon", "A task is overdue, and one is due soon:", "more"},
+		{d.Tasks, 3, 2, 3, "3 tasks overdue, 2 due soon", "3 tasks are overdue, and 2 are due soon:", "Hi Anna,\n\nA"},
+		{d.Tasks[1:], 0, 4, 3, "4 tasks due soon", "And 3 more.", "overdue"},
+	} {
+		m, err := r.Render(KindTaskReminder, "anna@example.org", Data{Name: "Anna", Base: "https://x", URL: "https://x/s/abc/calendar",
+			Tasks: c.tasks, OverdueCount: c.overdue, SoonCount: c.soon, More: c.more, Settings: true})
+		if err != nil || m.Subject != c.subject || !strings.Contains(m.Text, c.text) || strings.Contains(m.Text, c.notIn) ||
+			!strings.Contains(m.Text, "Open the calendar: https://x/s/abc/calendar") {
+			t.Errorf("task reminder %q: %v %q\n%s", c.subject, err, m.Subject, m.Text)
+		}
 	}
 	if _, err := r.Render("nope", "a@example.org", d); err == nil {
 		t.Error("unknown kind rendered")

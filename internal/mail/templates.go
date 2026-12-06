@@ -26,12 +26,13 @@ const (
 	KindSignupConfirm   = "signup-confirm"
 	KindSignupExists    = "signup-exists"
 	KindTwoFactor       = "two-factor"
+	KindTaskReminder    = "task-reminder"
 )
 
 // Kinds lists every kind (the renderer parses them all at start).
 var Kinds = []string{
 	KindShared, KindDigest, KindPasswordChanged, KindTokenCreated, KindEmailChanged, KindWelcome, KindReset, KindTest,
-	KindSignupConfirm, KindSignupExists, KindTwoFactor,
+	KindSignupConfirm, KindSignupExists, KindTwoFactor, KindTaskReminder,
 }
 
 // Data fills the templates. Common fields come first; the others belong to
@@ -54,6 +55,10 @@ type Data struct {
 	Expires          string // welcome, reset, signup-confirm
 	Host             string // test
 	Change           string // two-factor: on, off or codes (new recovery codes)
+	Tasks            []Task // task-reminder: the overdue ones first
+	// task-reminder: how many are overdue and due soon (Tasks included),
+	// and how many of them Tasks leaves out.
+	OverdueCount, SoonCount, More int
 
 	Subject string // set by Render for the HTML title
 }
@@ -66,6 +71,17 @@ type Item struct {
 	Note    string
 	Excerpt string
 	URL     string
+}
+
+// Task is one task in a reminder.
+type Task struct {
+	Label   string // the task's text without date and #task
+	Note    string
+	Soma    string
+	Due     string // "Dec 5, 2026"
+	Status  string // "Overdue by 2 days", "Due today", "Due in 3 days"
+	Overdue bool
+	URL     string // the note
 }
 
 // Renderer turns Data into the parts of a Message.

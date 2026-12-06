@@ -358,6 +358,7 @@ paths:
         Accounts from an OpenID Connect provider or the directory get name and
         address from there (`managed_by_provider`); everyone may change the
         email notifications. A changed address gets a notice at the old one.
+        An unknown time zone is refused (`invalid_time_zone`).
       requestBody:
         required: true
         content:
@@ -369,6 +370,8 @@ paths:
                 email: { type: string }
                 mailComments: { type: boolean, description: Mentions and replies that stay unread by email. }
                 mailShares: { type: boolean, description: An email when a soma is shared with you. }
+                mailTasks: { type: boolean, description: "Each morning at 7:00, an email of the tasks due soon or overdue in the somas you may write in." }
+                timeZone: { type: string, description: "Your IANA time zone for the reminders, such as Europe/Berlin; empty means UTC." }
       responses:
         "200": { description: The updated account., content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -2768,7 +2771,8 @@ components:
             invalid_limit, too_many_streams, unsupported_type, forbidden,
             invalid_credentials, account_disabled, rate_limited, wrong_password,
             weak_password, not_local, invalid_username, username_taken,
-            invalid_role, invalid_display_name, invalid_email, last_admin, self,
+            invalid_role, invalid_display_name, invalid_email, invalid_time_zone,
+            last_admin, self,
             invalid_transfer, too_many_somas, unknown_user, owner_cannot_leave,
             managed_by_provider, not_available, unknown_stream, resync,
             builtin_group, directory_group, name_taken, directory_unavailable,
@@ -2813,6 +2817,8 @@ components:
         avatar: { $ref: "#/components/schemas/Avatar" }
         mailComments: { type: boolean }
         mailShares: { type: boolean }
+        mailTasks: { type: boolean }
+        timeZone: { type: string, description: IANA time zone of the task reminders; empty means UTC. }
         twoFactor: { type: boolean, description: Signing in with the password also needs a code. }
     TwoFactorChallenge:
       type: object

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from './api/soma'
 import { SOON_DAYS, addDays, daysBetween, dueDates, dueKind, dueText, groupTasks, isMarked, matchesFilter, taskLabel, taskStatus } from './tasks'
+import shared from './testdata/tasks.json'
 
 const task = (path: string, line: number, text: string, extra: Partial<Task> = {}): Task => ({
   path,
@@ -50,11 +51,9 @@ describe('the task overview', () => {
     expect(dueDates('Plain text 2026-12-24')).toEqual([])
   })
 
-  it('shows the text without the date and #task', () => {
-    expect(taskLabel('Buy seeds 📅 2026-12-05 #garden')).toBe('Buy seeds #garden')
-    expect(taskLabel('Water [due:: 2026-12-07] beds')).toBe('Water beds')
-    expect(taskLabel('Call the plumber #task')).toBe('Call the plumber')
-    expect(taskLabel('#Task fix #tasks')).toBe('fix #tasks')
+  it('shows the text without the date and #task, like the server', () => {
+    expect(shared.labels.length).toBeGreaterThan(0)
+    for (const c of shared.labels) expect(taskLabel(c.text), c.text).toBe(c.label)
   })
 
   it('counts a checkbox as a task only with #task or a due date', () => {

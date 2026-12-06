@@ -1,0 +1,14 @@
+{
+  "comment": "Shared by web/src/lib/tasks.test.ts and internal/mdparse: a task's text without its due date and #task (taskLabel, mdparse.TaskLabel).",
+  "labels": [
+    { "text": "Buy seeds 📅 2026-12-05 #garden", "label": "Buy seeds #garden" },
+    { "text": "Water [due:: 2026-12-07] beds", "label": "Water beds" },
+    { "text": "Call the plumber #task", "label": "Call the plumber" },
+    { "text": "#Task fix #tasks", "label": "fix #tasks" },
+    { "text": "📅️ 2026-12-05 Pay rent", "label": "Pay rent" },
+    { "text": "#task #task twice", "label": "twice" },
+    { "text": "Sort #task/home and a#task", "label": "Sort #task/home and a#task" },
+    { "text": "  spaced   out  ", "label": "spaced out" },
+    { "text": "Renew [due:: 2027-01-03", "label": "Renew" }
+  ]
+}
