@@ -207,6 +207,38 @@
   color: var(--text-faint);
   text-decoration: line-through;
 }
+/* A task's due date shows how the task stands (taskStatus in lib/tasks.ts), in the editor and the reading view. */
+.cm-due,
+.reading .due {
+  padding: 0 3px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.cm-due-overdue,
+.reading .due-overdue {
+  background: color-mix(in srgb, var(--err) 13%, transparent);
+  color: var(--err);
+  font-weight: 600;
+}
+.cm-due-today,
+.reading .due-today {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.cm-due-soon,
+.reading .due-soon {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+.cm-due-later,
+.reading .due-later {
+  color: var(--text-muted);
+}
+.cm-due-done,
+.reading .due-done {
+  color: var(--text-faint);
+}
 .cm-chip {
   display: inline-block;
   padding: 0 10px;

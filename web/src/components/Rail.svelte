@@ -2,6 +2,7 @@
   import Logo from './Logo.svelte'
   import Icon from './Icon.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { tasksStore } from '../lib/state/tasks.svelte'
   import { brand, strings } from '../lib/strings'
 
   let {
@@ -69,12 +70,13 @@
     class="item"
     class:active={view === 'tasks'}
     type="button"
-    aria-label={strings.nav.tasks}
+    aria-label={tasksStore.overdue ? `${strings.nav.tasks}, ${strings.tasks.overdueCount(tasksStore.overdue)}` : strings.nav.tasks}
     aria-pressed={view === 'tasks'}
-    title={strings.tasks.open}
+    title={tasksStore.overdue ? `${strings.tasks.open} (${strings.tasks.overdueCount(tasksStore.overdue)})` : strings.tasks.open}
     onclick={ontasks}
   >
     <Icon name="task" size={20} />
+    {#if tasksStore.overdue}<span class="badge" aria-hidden="true">{tasksStore.overdue > 99 ? '99+' : tasksStore.overdue}</span>{/if}
   </button>
 
   <button
@@ -164,6 +166,25 @@
   .item.active {
     background: var(--accent-soft);
     color: var(--accent);
+  }
+  .item:has(.badge) {
+    position: relative;
+  }
+  /* Overdue tasks: in the color of errors, on the page color so it reads in every palette. */
+  .badge {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--err);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    pointer-events: none;
   }
   svg {
     width: 20px;

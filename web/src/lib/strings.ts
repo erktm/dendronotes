@@ -1077,7 +1077,7 @@ export const strings = {
         steps: [
           'A checkbox in a note is `- [ ] something` (right-click › Task). On its own it is just a checkbox, for a shopping list for example.',
           'It becomes a task with `#task` or a due date: `- [ ] Call the plumber #task`, `- [ ] Pay the rent 📅 2026-12-24` (right-click › Due date puts in today’s date to change).',
-          'The tasks button in the left bar lists the tasks of all notes, overdue first, then today, the next 7 days and later. Tick them right there.',
+          'The tasks button in the left bar lists the tasks of all notes, overdue first, then today, the next 3 days and later. Tick them right there.',
           'Add a task at the top of that list: it goes into a note called Tasks, or into the note you have open.',
         ],
         tip: '“Show every checkbox” in the list also shows checkboxes that are not marked as tasks.',
@@ -1187,7 +1187,7 @@ export const strings = {
     groups: {
       overdue: 'Overdue',
       today: 'Today',
-      soon: 'Next 7 days',
+      soon: 'Next 3 days',
       later: 'Later',
       none: 'No date',
       done: 'Done',
@@ -1195,6 +1195,14 @@ export const strings = {
     today: 'Today',
     tomorrow: 'Tomorrow',
     yesterday: 'Yesterday',
+    status: {
+      overdue: (days: number) => (days === 1 ? 'Overdue by 1 day' : `Overdue by ${days} days`),
+      today: 'Due today',
+      tomorrow: 'Due tomorrow',
+      inDays: (days: number) => `Due in ${days} days`,
+    },
+    /** The tasks button in the rail with overdue tasks. */
+    overdueCount: (n: number) => (n === 1 ? '1 task overdue' : `${n} tasks overdue`),
     tick: (text: string) => `Tick “${text}”`,
     untick: (text: string) => `Untick “${text}”`,
     openNote: (note: string) => `Open ${note} at this task`,

@@ -20,6 +20,7 @@
   import NotificationBell from './NotificationBell.svelte'
   import { comments } from '../lib/state/comments.svelte'
   import { live } from '../lib/state/live.svelte'
+  import { tasksStore } from '../lib/state/tasks.svelte'
   import EmptyState from './EmptyState.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import QuickSwitcher from './QuickSwitcher.svelte'
@@ -254,6 +255,28 @@
       if (changed.path === '' || changed.path === path || comments.path !== path) void comments.load(path)
     })
   })
+  // The tasks of the soma (the counter in the rail, the task overview and the
+  // calendar), loaded again a moment after changes.
+  $effect(() => {
+    void live.version
+    const soma = app.somaId
+    if (!soma) {
+      untrack(() => tasksStore.reset())
+      return
+    }
+    const timer = setTimeout(() => void tasksStore.load(soma), untrack(() => tasksStore.isFor(soma)) ? 400 : 0)
+    return () => clearTimeout(timer)
+  })
+
+  // After midnight the tasks' statuses move on to the new day.
+  $effect(() => {
+    void tasksStore.today
+    const now = new Date()
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5)
+    const timer = setTimeout(() => tasksStore.refreshToday(), next.getTime() - now.getTime())
+    return () => clearTimeout(timer)
+  })
+
   const openThreads = $derived(comments.path === app.note?.path ? comments.threads.filter((th) => !th.root.resolvedAt).length : 0)
 
   const save = $derived.by(() => {
@@ -306,6 +329,7 @@
 
   function onvisibilitychange() {
     if (document.visibilityState === 'hidden') void app.note?.flush()
+    else tasksStore.refreshToday()
   }
 </script>
 

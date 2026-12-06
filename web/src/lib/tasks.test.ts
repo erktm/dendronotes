@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from './api/soma'
-import { addDays, dueKind, groupTasks, isMarked, matchesFilter, taskLabel } from './tasks'
+import { SOON_DAYS, addDays, daysBetween, dueDates, dueKind, dueText, groupTasks, isMarked, matchesFilter, taskLabel, taskStatus } from './tasks'
 
 const task = (path: string, line: number, text: string, extra: Partial<Task> = {}): Task => ({
   path,
@@ -21,8 +21,33 @@ describe('the task overview', () => {
     expect(dueKind(undefined, today)).toBe('none')
     expect(dueKind('2026-12-02', today)).toBe('overdue')
     expect(dueKind('2026-12-03', today)).toBe('today')
-    expect(dueKind('2026-12-10', today)).toBe('soon')
-    expect(dueKind('2026-12-11', today)).toBe('later')
+    expect(SOON_DAYS).toBe(3)
+    expect(dueKind('2026-12-04', today)).toBe('soon')
+    expect(dueKind('2026-12-06', today)).toBe('soon')
+    expect(dueKind('2026-12-07', today)).toBe('later')
+  })
+
+  it('knows where a task stands and says so', () => {
+    expect(taskStatus({ done: true, due: '2026-12-01' }, today)).toBe('done')
+    expect(taskStatus({ done: false, due: '2026-12-01' }, today)).toBe('overdue')
+    expect(taskStatus({ done: false }, today)).toBe('none')
+    expect(daysBetween('2026-12-31', '2027-01-02')).toBe(2)
+    expect(daysBetween('2026-03-30', '2026-03-28')).toBe(-2)
+    // Summer time starts on March 29, 2026 in Europe: still whole days.
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2)
+    expect(dueText('2026-12-02', today)).toBe('Overdue by 1 day')
+    expect(dueText('2026-11-30', today)).toBe('Overdue by 3 days')
+    expect(dueText('2026-12-03', today)).toBe('Due today')
+    expect(dueText('2026-12-04', today)).toBe('Due tomorrow')
+    expect(dueText('2026-12-13', today)).toBe('Due in 10 days')
+  })
+
+  it('finds the due dates in a task’s text', () => {
+    expect(dueDates('Pay 📅 2026-12-24 then [due:: 2027-01-02] and [due:: 2027-01-03')).toEqual([
+      { from: 4, to: 17, day: '2026-12-24' },
+      { from: 23, to: 41, day: '2027-01-02' },
+    ])
+    expect(dueDates('Plain text 2026-12-24')).toEqual([])
   })
 
   it('shows the text without the date and #task', () => {
@@ -56,7 +81,7 @@ describe('the task overview', () => {
     const tasks = [
       task('B.md', 3, 'late', { due: '2026-12-01' }),
       task('A.md', 1, 'today', { due: today }),
-      task('A.md', 2, 'soon', { due: '2026-12-08' }),
+      task('A.md', 2, 'soon', { due: '2026-12-05' }),
       task('C.md', 0, 'no date'),
       task('A.md', 0, 'no date either'),
       task('A.md', 5, 'finished', { done: true }),

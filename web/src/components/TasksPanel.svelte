@@ -4,13 +4,12 @@
   // note, open ones take the change up like any change made elsewhere).
   import Icon from './Icon.svelte'
   import { app } from '../lib/state/app.svelte'
-  import { live } from '../lib/state/live.svelte'
+  import { tasksStore } from '../lib/state/tasks.svelte'
   import * as api from '../lib/api/soma'
   import type { Task } from '../lib/api/soma'
-  import { ApiError } from '../lib/api/client'
   import { errorMessage } from '../lib/errors'
   import { dirname, displayName, isNote } from '../lib/paths'
-  import { type TaskGrouping, type TaskShow, addDays, dueKind, groupTasks, localDay, taskLabel } from '../lib/tasks'
+  import { type TaskGrouping, type TaskShow, addDays, dueText, groupTasks, taskLabel, taskStatus } from '../lib/tasks'
   import { strings } from '../lib/strings'
 
   const t = strings.tasks
@@ -46,10 +45,9 @@
   const openNote = $derived(app.note && isNote(app.note.path) ? app.note.path : null)
   const targetPath = $derived(target === 'open' && openNote ? openNote : TASKS_NOTE)
   let filter = $state('')
-  let tasks = $state.raw<Task[] | null>(null)
-  let complete = $state(true)
-  let today = $state(localDay())
-  let busy = $state<string | null>(null)
+  const tasks = $derived(tasksStore.list)
+  const complete = $derived(tasksStore.complete)
+  const today = $derived(tasksStore.today)
 
   $effect(() => {
     try {
@@ -57,25 +55,6 @@
     } catch {
       // private mode: the choice is not kept
     }
-  })
-
-  // Load the tasks, and again whenever the soma changes.
-  $effect(() => {
-    void live.version
-    void app.somaId
-    const ctrl = new AbortController()
-    api.tasks(ctrl.signal).then(
-      (r) => {
-        tasks = r.tasks
-        complete = r.complete
-        today = localDay()
-      },
-      (err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        if (!(err instanceof ApiError && err.status === 401)) app.toast(errorMessage(err))
-      },
-    )
-    return () => ctrl.abort()
   })
 
   const groups = $derived(tasks ? groupTasks(tasks, show, grouping, filter.trim(), today, everyCheckbox) : [])
@@ -94,8 +73,7 @@
       newText = ''
       newDue = ''
       app.toast(t.added(displayName(path)), 'info')
-      const r = await api.tasks().catch(() => null)
-      if (r) tasks = r.tasks
+      await tasksStore.load(app.somaId)
     } catch (err) {
       app.toast(errorMessage(err))
     }
@@ -113,23 +91,7 @@
     return (due.slice(0, 4) === today.slice(0, 4) ? dayFormat : yearFormat).format(date)
   }
 
-  const keyOf = (task: Task) => `${task.path}:${task.line}`
-
-  async function toggle(task: Task) {
-    if (!app.may('write') || busy) return
-    busy = keyOf(task)
-    try {
-      const r = await api.toggleTask(task.path, task.line, task.raw)
-      tasks = (tasks ?? []).map((x) => (x === task ? { ...x, done: r.done, raw: r.raw } : x))
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'task_changed') {
-        app.toast(t.changed, 'info')
-        const r = await api.tasks().catch(() => null)
-        if (r) tasks = r.tasks
-      } else app.toast(errorMessage(err))
-    }
-    busy = null
-  }
+  const keyOf = (task: Task) => tasksStore.key(task)
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -221,18 +183,18 @@
                 <input
                   type="checkbox"
                   checked={task.done}
-                  disabled={!app.can.write || busy === keyOf(task)}
+                  disabled={!app.can.write || tasksStore.busy === keyOf(task)}
                   aria-label={task.done ? t.untick(taskLabel(task.text)) : t.tick(taskLabel(task.text))}
                   onchange={(e) => {
                     e.currentTarget.checked = task.done // the list follows the server
-                    void toggle(task)
+                    void tasksStore.toggle(task)
                   }}
                 />
                 <button type="button" class="text" title={t.openNote(displayName(task.path))} onclick={() => void app.openAt(task.path, task.line)}>
                   <span class="label">{taskLabel(task.text) || '…'}</span>
                   <span class="meta">
                     {#if task.due}
-                      <span class="due {task.done ? '' : dueKind(task.due, today)}">{dueLabel(task.due)}</span>
+                      <span class="due {taskStatus(task, today)}" title={task.done ? undefined : dueText(task.due, today)}>{dueLabel(task.due)}</span>
                     {/if}
                     {#if grouping === 'date'}
                       <span class="where">{displayName(task.path)}</span>
@@ -534,6 +496,9 @@
   }
   .due.today {
     color: var(--accent);
+  }
+  .due.soon {
+    color: var(--warn-text);
   }
   .where {
     overflow: hidden;

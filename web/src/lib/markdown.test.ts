@@ -2,6 +2,7 @@
 // DOMPurify is built and tested against jsdom; happy-dom's global window confuses it.
 import { describe, expect, it } from 'vitest'
 import { renderMarkdown, sanitizeDiagram } from './markdown'
+import { addDays, localDay } from './tasks'
 import { isDiagramInfo } from './diagrams'
 import { noteURL } from './router.svelte'
 import { setSoma } from './api/base'
@@ -65,6 +66,9 @@ const XSS = [
   '```mermaid\nflowchart LR\n  A["<img src=x onerror=alert(1)>"] --> B\n  click A "javascript:alert(1)"\n```',
   '```mermaid" onmouseover="alert(1)\ngraph TD\n```',
   '<pre><code class="language-mermaid" style="color:red" onclick="alert(1)">graph TD</code></pre>',
+  // Due dates become a span with the task's status; the text around them stays text.
+  '- [ ] <img src=x onerror=alert(1)> 📅 2026-12-24 <script>alert(1)</script>',
+  '- [ ] Pay [due:: 2026-12-24"><img src=x onerror=alert(1)>] 📅 2026-12-24',
 ]
 
 describe('renderMarkdown sanitizing', () => {
@@ -125,6 +129,24 @@ describe('renderMarkdown features', () => {
       ['2', true],
       ['3', false],
     ])
+  })
+
+  it('marks a task’s due date with how the task stands', () => {
+    const day = (n: number) => addDays(localDay(), n)
+    const el = dom(
+      `- [ ] Pay the rent 📅 ${day(-2)}\n- [ ] Water [due:: ${day(0)}] beds\n- [ ] Call 📅 ${day(2)}\n- [ ] Plan 📅 ${day(20)}\n- [x] Sent 📅 ${day(-1)}\n- Not a task 📅 ${day(-2)}\n\n\`📅 ${day(-2)}\``,
+    )
+    const due = [...el.querySelectorAll<HTMLElement>('span.due')]
+    expect(due.map((d) => [d.className, d.textContent])).toEqual([
+      ['due due-overdue', `📅 ${day(-2)}`],
+      ['due due-today', `[due:: ${day(0)}]`],
+      ['due due-soon', `📅 ${day(2)}`],
+      ['due due-later', `📅 ${day(20)}`],
+      ['due due-done', `📅 ${day(-1)}`],
+    ])
+    expect(due[0]!.title).toBe('Overdue by 2 days')
+    expect(due[4]!.hasAttribute('title')).toBe(false)
+    expect(el.querySelector('li.task')!.textContent).toBe(` Pay the rent 📅 ${day(-2)}`)
   })
 
   it('leaves the front matter out and keeps source lines', () => {

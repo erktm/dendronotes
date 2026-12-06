@@ -66,7 +66,7 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   Due dates are written the way Obsidian's Tasks plugin does, or as `[due:: 2026-12-24]`;
   right-click › Due date puts in today's date, ready to change. The tasks button in the rail
   lists the tasks of all notes, open, done or all, grouped by when they are due (overdue, today,
-  the next 7 days, later, no date) or by note; "Show every checkbox" adds the unmarked ones. The
+  the next 3 days, later, no date) or by note; "Show every checkbox" adds the unmarked ones. The
   field at the top adds a task (with an optional date) to a note called Tasks, made when it is
   missing, or to the note that is open; it gets its mark on its own. The filter finds words
   and `#tags` (`#garden` also finds `#garden/beds`). A click on a task opens its note at that
@@ -94,7 +94,7 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
 - **Tags.** `#tag` anywhere in the text (not in code) or a `tags:` list in the front matter.
 - **Tasks.** `- [ ] something` in any note is a task, `- [x]` a finished one. The tasks button
   in the rail lists the tasks of all notes, open, done or all, grouped by when they are due
-  (overdue, today, the next 7 days, later, no date) or by note. A due date is written the way
+  (overdue, today, the next 3 days, later, no date) or by note. A due date is written the way
   Obsidian's Tasks plugin does, `📅 2026-12-24`, or as `[due:: 2026-12-24]`. The filter finds
   words and `#tags` (`#garden` also finds `#garden/beds`). A click on a task opens its note at
   that line; its box ticks it right there, also while the note is open somewhere. A task that

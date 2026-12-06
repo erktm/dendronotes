@@ -4,10 +4,16 @@
 
 import type { Task } from './api/soma'
 import { displayName } from './paths'
+import { strings } from './strings'
 
 export type TaskShow = 'open' | 'done' | 'all'
 export type TaskGrouping = 'date' | 'note'
 export type DueKind = 'overdue' | 'today' | 'soon' | 'later' | 'none'
+/** Where a task stands: done, or when it is due. */
+export type TaskStatus = DueKind | 'done'
+
+/** A task counts as due soon this many days ahead (today not included). */
+export const SOON_DAYS = 3
 
 export interface TaskGroup {
   key: string
@@ -29,16 +35,54 @@ export function addDays(day: string, n: number): string {
   return localDay(new Date(y!, m! - 1, d! + n))
 }
 
+/** The number of days from one day to another (negative when it lies before). */
+export function daysBetween(from: string, to: string): number {
+  const utc = (day: string) => {
+    const [y, m, d] = day.split('-').map(Number)
+    return Date.UTC(y!, m! - 1, d!)
+  }
+  return Math.round((utc(to) - utc(from)) / 86_400_000)
+}
+
 export function dueKind(due: string | undefined, today: string): DueKind {
   if (!due) return 'none'
   if (due < today) return 'overdue'
   if (due === today) return 'today'
-  if (due <= addDays(today, 7)) return 'soon'
+  if (due <= addDays(today, SOON_DAYS)) return 'soon'
   return 'later'
+}
+
+/** How a due date stands to today, in words: "Overdue by 2 days", "Due in 3 days". */
+export function dueText(due: string, today: string): string {
+  const days = daysBetween(today, due)
+  const s = strings.tasks.status
+  if (days < 0) return s.overdue(-days)
+  if (days === 0) return s.today
+  if (days === 1) return s.tomorrow
+  return s.inDays(days)
+}
+
+/** Where a task stands: done, or when it is due. */
+export function taskStatus(task: Pick<Task, 'done' | 'due'>, today: string): TaskStatus {
+  return task.done ? 'done' : dueKind(task.due, today)
 }
 
 // The due date as written: "📅 2026-12-05" or "[due:: 2026-12-05]".
 const DUE = /\s*(?:📅️?[ \t]*|\[due::[ \t]*)\d{4}-\d{2}-\d{2}\]?/gu
+
+/**
+ * The due dates in a task's text, as written ("📅 2026-12-05" or
+ * "[due:: 2026-12-05]"): offsets into the text and the day. Editor and
+ * reading view mark them with the task's status.
+ */
+export function dueDates(text: string): { from: number; to: number; day: string }[] {
+  const out: { from: number; to: number; day: string }[] = []
+  for (const m of text.matchAll(/(?:📅️?[ \t]*|\[due::[ \t]*)(\d{4}-\d{2}-\d{2})(?:\])?/gu)) {
+    if (m[0].startsWith('[') && !m[0].endsWith(']')) continue
+    out.push({ from: m.index, to: m.index + m[0].length, day: m[1]! })
+  }
+  return out
+}
 
 /** The tag that makes a checkbox a task (with a due date it is one anyway). */
 export const TASK_TAG = 'task'

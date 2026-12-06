@@ -15,6 +15,7 @@ import { slugger } from './outline'
 import { strings } from './strings'
 import { isDrawingPath } from './drawing/paths'
 import { frontMatterLines } from './frontmatter'
+import { dueDates, dueKind, dueText, localDay } from './tasks'
 
 export interface RenderContext {
   /** Resolves a synapse target to a soma path (null: unresolved). */
@@ -202,6 +203,52 @@ function taskPlugin(md: MarkdownItInstance): void {
   })
 }
 
+/**
+ * A task's due date shows how the task stands (overdue, today, soon, later or
+ * done), as in the editor. Runs after the text tokens are joined, so a date
+ * written as "[due:: …]" is one piece of text.
+ */
+function taskDuePlugin(md: MarkdownItInstance): void {
+  md.core.ruler.push('task_due', (state: StateCore) => {
+    const t = state.tokens
+    const today = localDay()
+    const text = (content: string) => {
+      const token = new state.Token('text', '', 0)
+      token.content = content
+      return token
+    }
+    for (let i = 2; i < t.length; i++) {
+      const inline = t[i]!
+      const item = t[i - 2]!
+      if (inline.type !== 'inline' || t[i - 1]!.type !== 'paragraph_open' || item.type !== 'list_item_open' || !inline.children) continue
+      const cls = ` ${item.attrGet('class') ?? ''} `
+      if (!cls.includes(' task ')) continue
+      const done = cls.includes(' done ')
+      const out: Token[] = []
+      for (const child of inline.children) {
+        const dates = child.type === 'text' ? dueDates(child.content) : []
+        if (dates.length === 0) {
+          out.push(child)
+          continue
+        }
+        let at = 0
+        for (const d of dates) {
+          if (d.from > at) out.push(text(child.content.slice(at, d.from)))
+          const open = new state.Token('html_inline', '', 0)
+          const status = done ? 'done' : dueKind(d.day, today)
+          open.content = `<span class="due due-${status}"${done ? '' : ` title="${escapeHtml(dueText(d.day, today))}"`}>`
+          const close = new state.Token('html_inline', '', 0)
+          close.content = '</span>'
+          out.push(open, text(child.content.slice(d.from, d.to)), close)
+          at = d.to
+        }
+        if (at < child.content.length) out.push(text(child.content.slice(at)))
+      }
+      inline.children = out
+    }
+  })
+}
+
 /** Front matter is not text: the reading view shows it as properties (Properties.svelte). */
 function frontMatterPlugin(md: MarkdownItInstance): void {
   md.block.ruler.before('table', 'front_matter', (state, startLine, _endLine, silent) => {
@@ -244,7 +291,7 @@ let md: MarkdownItInstance | null = null
 function renderer(): MarkdownItInstance {
   if (!md) {
     md = new MarkdownIt({ html: true, linkify: true, breaks: true, typographer: false })
-    md.use(frontMatterPlugin).use(synapsePlugin).use(linkPlugin).use(taskPlugin).use(headingIdPlugin).use(sourceLinePlugin)
+    md.use(frontMatterPlugin).use(synapsePlugin).use(linkPlugin).use(taskPlugin).use(taskDuePlugin).use(headingIdPlugin).use(sourceLinePlugin)
   }
   return md
 }

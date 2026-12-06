@@ -18,6 +18,7 @@ import { isNote } from '../paths'
 import { strings } from '../strings'
 import { isDrawingPath } from '../drawing/paths'
 import { drawDiagram, isDiagramInfo } from '../diagrams'
+import { dueDates, dueKind, dueText, localDay } from '../tasks'
 
 /** How the editor resolves and opens synapses (provided by the app). */
 export interface SynapseHost {
@@ -390,6 +391,7 @@ function build(view: EditorView): DecorationSet {
     if (to > from) out.push(deco.range(from, to))
   }
   const spaceAfter = (pos: number) => (state.sliceDoc(pos, pos + 1) === ' ' ? pos + 1 : pos)
+  const today = localDay()
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
@@ -469,6 +471,12 @@ function build(view: EditorView): DecorationSet {
             const task = node.node.parent
             if (checked && task) add(mark('cm-task-done'), node.to, task.to)
             if (!on) out.push(Decoration.replace({ widget: new CheckboxWidget(checked, node.from) }).range(node.from, node.to))
+            // The due date shows how the task stands: overdue, today, soon, later or done.
+            for (const d of dueDates(state.sliceDoc(node.to, line.to))) {
+              const status = checked ? 'done' : dueKind(d.day, today)
+              const title = checked ? undefined : dueText(d.day, today)
+              add(Decoration.mark({ class: `cm-due cm-due-${status}`, attributes: title ? { title } : {} }), node.to + d.from, node.to + d.to)
+            }
             return
           }
           case 'Image': {
