@@ -273,7 +273,8 @@ localhost:8080 }`.
 ## E-mail
 
 With an SMTP relay, dendronotes sends e-mails: to people a soma was shared with, about
-mentions and replies that are still unread after a while (bundled into one message), security
+mentions and replies that are still unread after a while (bundled into one message), a
+morning reminder of tasks due soon or overdue for those who turn it on, security
 notices (password changed, new API token, e-mail address changed, sent to the old address),
 welcome e-mails for accounts an admin creates, and the links of "forgot password". Without
 `DENDRONOTES_SMTP_HOST` all of this stays off and invisible. `DENDRONOTES_PUBLIC_URL` is

@@ -73,6 +73,19 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   line; its box ticks it right there, also while the note is open somewhere. A task that
   changed in the meantime is not ticked; the list is loaded again instead. The tutorial "Tasks
   and due dates" shows it step by step.
+- **Where a task stands.** Every open task with a date is in one of these stages: overdue (red),
+  due today (accent color), due within the next 3 days (amber), later (muted); done tasks are
+  struck through. The date shows its stage in the list, in the calendar and in the note itself,
+  in the editor as in the reading view; pointing at it tells how far off it is ("Overdue by 2
+  days", "Due tomorrow"). A badge on the tasks button in the rail counts the overdue tasks of the
+  soma. The stages move on at midnight and when you come back to the tab.
+- **Calendar.** The calendar button in the rail (below the tasks), "Calendar" in the quick
+  switcher or `/s/<soma>/calendar` shows the tasks of the soma on the day they are due, by
+  month, week or day. Arrows go back and forth, *Today* comes back; a click on a day of the month
+  opens that day. Each task can be ticked right there, and a click on its text opens the note at
+  its line. *Show done* adds finished tasks, and the filter works like the one in the task list.
+  Today's day view also lists what is overdue. The browser remembers the view you chose. On a
+  phone the month shows dots and the week becomes a list.
 - **Details panel** (on wide screens). Outline of the note, its synapses, and the
   **incoming synapses**: every note that connects here, with the line it does so in.
 - **Unlinked mentions.** Below the incoming synapses, the details panel lists the notes that
@@ -393,6 +406,12 @@ window of its own.
     one when a mention or a reply to your comments is still unread after a few minutes. Several
     at once come as one e-mail. Who reads them in dendronotes in time gets no e-mail. Both
     can be turned off under *E-mail notifications* in the profile.
+  - *Tasks due soon or overdue* (off until you turn it on) sends one e-mail each morning at 7:00
+    in your time zone, taken from the browser when you turn it on (the profile offers to switch
+    when the browser's differs later). It lists the open tasks with a date in the somas where you
+    may change notes that are overdue or due within the next 3 days, overdue first. Each task
+    comes once when it gets close and once more when its day has passed; a new date counts
+    anew. A morning with nothing new sends nothing.
   - Security notices always come: when your password was changed (by you, an admin or a
     reset link), when two-factor sign-in was turned on or off or got new recovery codes, when
     an API token was created for you, and when your e-mail address was changed (to the old

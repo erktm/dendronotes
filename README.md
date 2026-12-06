@@ -38,6 +38,10 @@ Kubernetes, also in an air gap.
 - **Links** to notes and drawings that keep working when they move, for people in the soma or
   public and read-only, with an optional expiry.
 - **Search** across all notes with phrases and `#tags`.
+- **Tasks and calendar**: checkboxes with `#task` or a due date (`📅 2026-12-24`, as in Obsidian)
+  in one list and in a calendar by day, week and month; overdue, today and due soon show in
+  the list, the calendar and the note itself, with a counter of overdue tasks in the rail and,
+  if you like, a reminder by e-mail each morning.
 - **Daily notes and templates** as in Obsidian: today's note with one shortcut, notes started from
   templates with `{{date}}`, `{{time}}` and `{{title}}` filled in; folders and formats per soma.
 - **Designs**: thirteen, each with a light and a dark variant, from tissue stains and
@@ -46,7 +50,7 @@ Kubernetes, also in an air gap.
 - **Tutorials** for the essentials, one click above the settings.
 - **Comments** with `@mentions`, a **history** of every note, a **trash** with restore.
 - **Email** through any SMTP relay: somas shared with you, mentions and replies you have not
-  read yet, security notices, welcome emails and "forgot password".
+  read yet, tasks due soon or overdue, security notices, welcome emails and "forgot password".
 - **Banners** for announcements such as updates or maintenance, on the sign-in page and in the
   app, for everyone, the admins or a group, with an optional time window; closable or not.
 - **Sign-up** when switched on, confirmed by email and optionally limited to some email

@@ -113,7 +113,13 @@ appears in the same sync, and are followed the same way.
 E-mails never hold up a request: handlers render a message and put it into the outbox table
 of `state.db`; one worker hands the messages to the relay, retries with growing pauses and
 deletes them once sent. Every minute it also turns comment notifications that stayed unread for
-`DENDRONOTES_MAIL_DIGEST_DELAY` into one e-mail per person and marks them as handled.
+`DENDRONOTES_MAIL_DIGEST_DELAY` into one e-mail per person and marks them as handled. Every 15
+minutes it looks for accounts that asked for task reminders and whose morning (7:00 in their
+time zone) has come without a run that day: it reads the open tasks with a date from the index
+of each soma they may write in (each soma once per run; a closed one is opened and its index
+brought up to date first) and mails those that became due soon or overdue. `task_reminders`
+remembers each task (SHA-256 of path and text, without date) with its date and stage, so it is
+named once per stage; entries older than 60 days go.
 
 ## A request
 
@@ -212,6 +218,13 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   backlinks are left out. Linking one is a write like a restore: pending edits are saved first,
   the line is compared with the one the client saw, the file is written with its ETag, and the
   history and the index follow.
+- **Tasks** come from the server's index (`GET …/tasks`). One store
+  (`lib/state/tasks.svelte.ts`) holds them for the open soma and loads them again after change
+  events; the task list, the calendar (loaded on demand) and the counter in the rail read it,
+  and ticking goes through it. The stages (overdue, today, due within 3 days, later) are worked
+  out in `lib/tasks.ts` against the local day, which moves on at midnight; the editor and the
+  reading view mark dates with them. The label of a task (text without date and `#task`)
+  exists in TypeScript and Go with a shared test catalog, like synapses.
 - All texts are in `web/src/lib/strings.ts` (English); colors come only from design tokens, with
   eight palettes in light and dark.
 - **Offline** comes from a service worker (`web/src/sw.ts`, built as `sw.js` with the list of
