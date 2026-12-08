@@ -5,8 +5,8 @@
 // here must pass that check (testdata/drawing.svg is shared with its tests).
 
 import { PAPER_CLASS, type Scheme, styleSheet } from './colors'
-import { type Box, grow, union } from './geometry'
-import { type Measure, type Prim, lineLabelBox, primitives, usedColors } from './render'
+import { type Box, grow, turnedBox, union } from './geometry'
+import { type Measure, type Prim, labelAngle, lineLabelBox, primitives, turnOf, usedColors } from './render'
 import { type FileData, type Scene, bounds, isLinear, pruneFiles, sanitizeScene } from './scene'
 
 export const METADATA_ID = 'dendronotes-drawing'
@@ -45,7 +45,7 @@ export function drawingBox(scene: Scene, measure: Measure): Box | null {
   const boxes = scene.elements.flatMap((e) => {
     const b = grow(bounds(e, scene), e.width + (e.type === 'arrow' || e.type === 'line' ? 12 : 0))
     const label = isLinear(e) ? lineLabelBox(e, scene, measure) : null
-    return label ? [b, label] : [b]
+    return label && isLinear(e) ? [b, turnedBox(label, labelAngle(e))] : [b]
   })
   return union(boxes)
 }
@@ -71,7 +71,12 @@ export function toSVG(input: Scene, measure: Measure, scheme: Scheme = 'both'): 
         `<image href="${escapeAttr(file.src)}" width="${file.w}" height="${file.h}"/></symbol>`,
     )
     .join('')
-  const body = scene.elements.map((e) => `<g>${primitives(e, scene, measure).map(primMarkup).join('')}</g>`).join('\n')
+  const body = scene.elements
+    .map((e) => {
+      const turned = turnOf(e)
+      return `<g${turned ? ` transform="${turned}"` : ''}>${primitives(e, scene, measure).map(primMarkup).join('')}</g>`
+    })
+    .join('\n')
   // Its own page color, switching with the colors: other viewers may show
   // dark colors on a white page or the other way round.
   const paper = `<rect class="${PAPER_CLASS}" x="${x}" y="${y}" width="${w}" height="${h}"/>`

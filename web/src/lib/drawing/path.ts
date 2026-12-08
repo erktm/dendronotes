@@ -2,7 +2,7 @@
 // right-angled routes and the moves that reshape them. Pure geometry; the
 // scene decides which points a line has (scene.ts route).
 
-import { type Pt, dist, round } from './geometry'
+import { type Pt, dist, heading, round } from './geometry'
 
 /** One cubic Bézier piece: from, two control points, to. */
 export type Cubic = [Pt, Pt, Pt, Pt]
@@ -214,4 +214,22 @@ export function aimFrom(trace: readonly Pt[], len: number): Pt {
   const tip = trace[0]!
   for (let i = 1; i < trace.length; i++) if (dist(tip, trace[i]!) >= len) return trace[i]!
   return trace[trace.length - 1] ?? tip
+}
+
+/** The direction a polyline runs at a share t of its length (degrees). */
+export function directionAt(points: readonly Pt[], t: number): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) total += dist(points[i - 1]!, points[i]!)
+  let rest = total * Math.min(Math.max(t, 0), 1)
+  let last = 0
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!
+    const b = points[i]!
+    const len = dist(a, b)
+    if (len === 0) continue
+    last = heading(a, b)
+    if (rest <= len) return last
+    rest -= len
+  }
+  return last
 }

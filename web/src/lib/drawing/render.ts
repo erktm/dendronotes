@@ -26,6 +26,7 @@ import {
   type ShapeEl,
   type TextEl,
   type TextStyle,
+  angleOf,
   iconFit,
   isShape,
   outlineOf,
@@ -210,7 +211,7 @@ export function labelCenter(el: LinearEl, scene: Scene): Pt {
   return [x + off[0], y + off[1]]
 }
 
-/** The box of a line's label (for hits and the knock-out behind it). */
+/** The box of a line's label (for hits and the knock-out behind it), level: a turned label turns around its middle. */
 export function lineLabelBox(el: LinearEl, scene: Scene, measure: Measure): Box | null {
   if (el.text.trim() === '') return null
   const lines = el.text.split('\n')
@@ -218,6 +219,19 @@ export function lineLabelBox(el: LinearEl, scene: Scene, measure: Measure): Box 
   const h = lines.length * el.size * LINE_HEIGHT
   const [mx, my] = labelCenter(el, scene)
   return { x: mx - w / 2 - 4, y: my - h / 2 - 2, w: w + 8, h: h + 4 }
+}
+
+/** How far a line's label is turned (degrees clockwise). */
+export const labelAngle = (el: LinearEl): number => el.label?.angle ?? 0
+
+/** SVG's rotate around a point, or null for no turn. */
+export function rotation(deg: number, c: Pt): string | null {
+  return deg ? `rotate(${fine(deg)} ${f(c[0])} ${f(c[1])})` : null
+}
+
+/** How an element is drawn turned: the transform of its group, or null when upright. */
+export function turnOf(el: Element): string | null {
+  return angleOf(el) ? rotation(angleOf(el), center(el as Box)) : null
 }
 
 // ---------------------------------------------------------------------------
@@ -360,8 +374,13 @@ function linearPrims(el: LinearEl, scene: Scene, sketchy: boolean, measure: Meas
   }
   const box = lineLabelBox(el, scene, measure)
   if (box) {
-    out.push({ tag: 'rect', attrs: { class: PAPER_CLASS, x: f(box.x), y: f(box.y), width: f(box.w), height: f(box.h), rx: '4' } })
-    out.push(textPrim({ ...el, align: 'center' }, el.text.split('\n'), box.x, box.w, box.y + 2, el.stroke))
+    const label: Prim[] = [
+      { tag: 'rect', attrs: { class: PAPER_CLASS, x: f(box.x), y: f(box.y), width: f(box.w), height: f(box.h), rx: '4' } },
+      textPrim({ ...el, align: 'center' }, el.text.split('\n'), box.x, box.w, box.y + 2, el.stroke),
+    ]
+    const turned = rotation(labelAngle(el), center(box))
+    if (turned) for (const p of label) p.attrs.transform = turned
+    out.push(...label)
   }
   return out
 }

@@ -54,6 +54,13 @@ function sample(sketchy: boolean): Scene {
       ...common, ...type, id: 'pipe', type: 'arrow', points: [[0, 0], [340, 384], [1, 1]], path: 'elbow', start: { id: 'db' }, end: { id: 'hive' },
       startHead: 'none', endHead: 'arrow', stroke: 'teal', text: '',
     },
+    // Turned: a shape with its label, a picture in one color, and a label turned on its own.
+    { ...common, ...type, id: 'bench', type: 'rect', x: 600, y: 640, w: 120, h: 50, stroke: 'orange', fill: 'orange', rounded: true, flip: false, text: 'Bench', angle: 30 },
+    { ...common, id: 'leaf', type: 'image', x: 800, y: 640, w: 48, h: 48, stroke: 'green', file: 'f1', mono: true, angle: 45 },
+    {
+      ...common, ...type, id: 'rest', type: 'arrow', points: [[0, 0], [1, 1]], path: 'straight', start: { id: 'bench', at: [1, 0.5] }, end: { id: 'leaf' },
+      startHead: 'none', endHead: 'arrow', stroke: 'ink', text: 'rest', label: { at: 0.5, off: [0, -20], angle: 15 },
+    },
     // A frame with a group in it, one of them locked.
     { ...common, ...type, id: 'vlan', type: 'frame', x: 600, y: 0, w: 320, h: 200, stroke: 'blue', fill: 'blue', rounded: true, text: 'VLAN 20', align: 'left', dash: 'dashed', size: 14 },
     { ...common, ...type, id: 'host', type: 'rect', x: 640, y: 60, w: 100, h: 60, stroke: 'ink', fill: 'none', rounded: false, flip: false, text: 'Host', frame: 'vlan', groups: ['pair'] },

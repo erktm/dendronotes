@@ -3,7 +3,7 @@
 // from a file cannot bring anything along. Colors come from the classes in
 // styles/drawing.css (tokens), not from the file's own style sheet.
 
-import { type Measure, type Prim, FONT_FAMILIES, approxMeasure, primitives } from './render'
+import { type Measure, type Prim, FONT_FAMILIES, approxMeasure, primitives, turnOf } from './render'
 import type { Element, Scene } from './scene'
 
 export const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -49,6 +49,8 @@ function primNode(p: Prim, scene: Scene): SVGElement | null {
 export function elementNode(el: Element, scene: Scene, measure: Measure): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g')
   g.dataset.id = el.id
+  const turned = turnOf(el)
+  if (turned) g.setAttribute('transform', turned)
   for (const p of primitives(el, scene, measure)) {
     const n = primNode(p, scene)
     if (n) g.appendChild(n)

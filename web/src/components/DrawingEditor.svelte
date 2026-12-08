@@ -20,7 +20,7 @@
   import { DrawingDoc } from '../lib/drawing/doc.svelte'
   import { SceneLayer, measureText } from '../lib/drawing/dom'
   import { newFrame, newIcon, newImage, newLine, newPen, newShape, newText } from '../lib/drawing/create'
-  import { type Box, type Pt, boxFrom, center, dist, grow, inBox, round, simplify, snap } from '../lib/drawing/geometry'
+  import { type Box, type Pt, angleGap, boxFrom, center, dist, grow, heading, normAngle, round, simplify, snap, turnPt } from '../lib/drawing/geometry'
   import {
     ALL_HANDLES,
     CORNERS,
@@ -34,13 +34,15 @@
     hitTest,
     lineHandleAt,
     lineHandles,
+    onLineLabel,
     resizeBox,
     shapeAt,
   } from '../lib/drawing/hit'
-  import { follow, isLevel, moveSegment, nearestAlong } from '../lib/drawing/path'
-  import { LINE_HEIGHT, frameTitleArea, labelArea, labelCenter, lineLabelBox, textBox } from '../lib/drawing/render'
+  import { directionAt, follow, isLevel, moveSegment, nearestAlong } from '../lib/drawing/path'
+  import { LINE_HEIGHT, frameTitleArea, labelAngle, labelArea, labelCenter, lineLabelBox, rotation, textBox, turnOf } from '../lib/drawing/render'
   import {
     type AlignTo,
+    type Element as SceneElement,
     type LinearEl,
     type Order,
     type Scene,
@@ -48,6 +50,7 @@
     add,
     align,
     anchorOf,
+    angleOf,
     bindingAt,
     bounds,
     copies,
@@ -64,6 +67,7 @@
     isLinear,
     isShape,
     isShapeType,
+    isTurnable,
     move,
     newId,
     outermost,
@@ -73,8 +77,10 @@
     route,
     sceneBounds,
     trace,
+    setAngle,
     setLocked,
     settle,
+    turn,
     ungroup,
     unitOf,
     unitsOf,
@@ -113,6 +119,10 @@
   const HANDLE = 10
   /** Pieces of a line shorter than this on screen get no handle in their middle. */
   const MIN_PIECE = 3 * HANDLE
+  /** How far above the selection its turning handle sits, on screen. */
+  const TURN_GAP = 26
+  /** Turning, an angle this close to a right angle (or the way a line runs) settles on it. */
+  const TURN_MAGNET = 3
   const s = strings.drawing
   const measure = measureText()
   // svelte-ignore state_referenced_locally
@@ -140,6 +150,8 @@
   let dockLine = $state<string | null>(null)
   /** The frame a drag would drop the moved elements into. */
   let frameHint = $state<string | null>(null)
+  /** While turning: the angle, shown by the pointer. */
+  let turnHint = $state.raw<{ p: Pt; angle: number } | null>(null)
   /** The group entered with a double-click: clicks pick what lies in it, one level deeper. */
   let scope = $state<string | null>(null)
   let canvasMenu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
@@ -285,6 +297,19 @@
   const handles = $derived<readonly Handle[]>(
     !mayEdit || !selBox || (single && isLinear(single)) || anyLocked ? [] : single?.type === 'text' || selection.length > 1 ? CORNERS : ALL_HANDLES,
   )
+  /** How far a single shape, text or picture is turned: its frame and handles turn with it. */
+  const selAngle = $derived(single ? angleOf(single) : 0)
+  /** p in the frame of the selection box (turned back with a single turned element). */
+  const inFrame = (p: Pt): Pt => (selAngle && selBox ? turnPt(p, center(selBox), -selAngle) : p)
+  /** The selection can be turned: no single line (its label turns instead), no frames, nothing locked. */
+  const turnable = $derived(mayEdit && !!selBox && selection.length > 0 && !anyLocked && !(single && isLinear(single)) && !selection.some(isFrame))
+  /** What the angle in the panel sets: shapes, text and pictures, the labels of lines. */
+  const angleTargets = $derived(mayEdit && !anyLocked ? selection.filter((e) => isTurnable(e) || (isLinear(e) && e.text.trim() !== '')) : [])
+  const shownAngle = $derived.by(() => {
+    const first = angleTargets[0]
+    if (!first) return null
+    return isLinear(first) ? labelAngle(first) : angleOf(first)
+  })
 
   // Drop ids that are gone (undo, someone else's version), and a group that ended.
   $effect(() => {
@@ -315,6 +340,13 @@
     style = { ...style, ...patch }
     if (!mayEdit || selection.length === 0) return
     doc.commit(replace(scene, ...selection.map((el) => restyle(el, patch, measure))))
+  }
+
+  /** Turns the shapes, text and pictures selected (each around its middle) and the labels of the lines selected. */
+  function setTurn(deg: number | ((now: number) => number)) {
+    if (!angleTargets.length) return
+    const ids = new Set(angleTargets.map((e) => e.id))
+    doc.commit(settle(setAngle(scene, ids, deg), ids))
   }
 
   function setOrder(order: Order) {
@@ -462,6 +494,7 @@
     | { kind: 'pan'; sx: number; sy: number; x: number; y: number }
     | { kind: 'move'; start: Pt; before: Scene; base: Scene; ids: ReadonlySet<string>; box: Box; moved: boolean; next?: string[] }
     | { kind: 'resize'; handle: Handle; frame: Box; before: Scene; ids: ReadonlySet<string> }
+    | { kind: 'turn'; pivot: Pt; from: number; base: number; before: Scene; ids: ReadonlySet<string>; line?: LinearEl }
     | { kind: 'end'; which: 0 | 1; el: LinearEl; before: Scene }
     | { kind: 'point'; el: LinearEl; index: number; start: Pt; before: Scene; moved: boolean; next?: string[] }
     | { kind: 'segment'; el: LinearEl; route: Pt[]; index: number; start: Pt; before: Scene; moved: boolean; next?: string[] }
@@ -484,6 +517,7 @@
     bindHint = null
     dockLine = null
     frameHint = null
+    turnHint = null
     panning = false
   }
 
@@ -573,10 +607,17 @@
   function selectDown(e: PointerEvent, p: Pt) {
     const before = scene
     const reach = HANDLE / zoom
+    if (turnable && turnHandle && dist(p, turnHandle) <= reach) {
+      // A single element turns around its middle, several around the middle of all of them.
+      const pivot = center(selBox!)
+      gesture = { kind: 'turn', pivot, from: heading(pivot, p), base: selAngle, before, ids: selected }
+      return
+    }
     if (selBox) {
+      const q = inFrame(p)
       for (const h of handles) {
         const hp = handlePoint(selBox, h)
-        if (Math.abs(p[0] - hp[0]) <= reach && Math.abs(p[1] - hp[1]) <= reach) {
+        if (Math.abs(q[0] - hp[0]) <= reach && Math.abs(q[1] - hp[1]) <= reach) {
           // Several elements scale as one, with what lies in their frames; a frame alone keeps what is in it as it is.
           const ids = selected.size > 1 ? withContents(before, selected) : selected
           gesture = { kind: 'resize', handle: h, frame: selBox, before, ids }
@@ -585,6 +626,11 @@
       }
     }
     if (mayEdit && single && isLinear(single)) {
+      if (labelTurnHandle && dist(p, labelTurnHandle) <= reach) {
+        const pivot = labelCenter(single, before)
+        gesture = { kind: 'turn', pivot, from: heading(pivot, p), base: labelAngle(single), before, ids: selected, line: single }
+        return
+      }
       const h = lineHandleAt(lineHandles(single, before, MIN_PIECE / zoom), p, reach)
       if (h) return grabLine(single, h, before, p)
     }
@@ -626,8 +672,7 @@
     }
     if (mayEdit && !e.shiftKey && !e.altKey && isLinear(hit) && selected.size === 1 && selected.has(hit.id)) {
       // A line's label moves on its own, along the line and off it.
-      const label = lineLabelBox(hit, before, measure)
-      if (label && inBox(p, label)) {
+      if (onLineLabel(hit, before, measure, p)) {
         gesture = { kind: 'label', el: hit, center: labelCenter(hit, before), start: p, before, moved: false, next }
         return
       }
@@ -713,6 +758,15 @@
       }
       case 'resize':
         return resizeTo(g, snapPt(p), e.shiftKey)
+      case 'turn': {
+        const line = g.line
+        // A label also settles along its line, either way round.
+        const along = line ? directionAt(trace(line, g.before), line.label?.at ?? 0.5) : null
+        const to = turnTo(g.base + heading(g.pivot, p) - g.from, e.shiftKey, along === null ? [] : [along, along + 180])
+        doc.preview(line ? setAngle(g.before, g.ids, to) : turn(g.before, g.ids, g.pivot, to - g.base))
+        turnHint = { p, angle: normAngle(to) }
+        return
+      }
       case 'end': {
         const target = bindTargetAt(g.before, p, 10 / zoom, new Set([g.el.id]))
         const pt = snapPt(p)
@@ -834,17 +888,35 @@
     return null
   }
 
+  /** An angle while turning: in steps of 15 degrees with Shift, else whole degrees, settling on right angles (and on extra ones). */
+  function turnTo(deg: number, steps: boolean, extra: readonly number[] = []): number {
+    if (steps) return Math.round(deg / 15) * 15
+    for (const m of [0, 90, 180, 270, ...extra]) if (angleGap(deg, m) <= TURN_MAGNET) return m
+    return Math.round(deg)
+  }
+
   function resizeTo(g: Extract<Gesture, { kind: 'resize' }>, p: Pt, shift: boolean) {
     const els = g.before.elements.filter((x) => g.ids.has(x.id))
     const one = els.length === 1 ? els[0]! : null
     const keepRatio = shift || !one || one.type === 'image' || one.type === 'icon' || one.type === 'text'
-    const nb = resizeBox(g.frame, g.handle, p, keepRatio, 8)
+    // A turned element is resized in its own frame; the opposite side stays where it is.
+    const deg = one ? angleOf(one) : 0
+    const nb = resizeBox(g.frame, g.handle, deg ? turnPt(p, center(g.frame), -deg) : p, keepRatio, 8)
+    const placed = <E extends SceneElement>(el: E, b: Box): E => {
+      if (!deg) return { ...el, ...b }
+      const [cx, cy] = turnPt(center(b), center(g.frame), deg)
+      return { ...el, x: round(cx - b.w / 2), y: round(cy - b.h / 2), w: round(b.w), h: round(b.h) }
+    }
     if (one?.type === 'text') {
       const size = Math.min(200, Math.max(6, (one.size * nb.h) / Math.max(g.frame.h, 1)))
       const { w, h } = textBox({ ...one, size }, measure)
       const x = g.handle.includes('w') ? g.frame.x + g.frame.w - w : g.frame.x
       const y = g.handle.includes('n') ? g.frame.y + g.frame.h - h : g.frame.y
-      doc.preview(replace(g.before, { ...one, size: Math.round(size * 10) / 10, x, y, w, h }))
+      doc.preview(replace(g.before, placed({ ...one, size: Math.round(size * 10) / 10 }, { x, y, w, h })))
+      return
+    }
+    if (one && deg) {
+      doc.preview(replace(g.before, placed(one, { x: round(nb.x), y: round(nb.y), w: round(nb.w), h: round(nb.h) })))
       return
     }
     doc.preview(replace(g.before, ...els.map((x) => fit(x, g.frame, nb))))
@@ -863,8 +935,12 @@
     bindHint = null
     dockLine = null
     frameHint = null
+    turnHint = null
     panning = false
     switch (g.kind) {
+      case 'turn':
+        if (scene !== g.before) doc.commit(settle(scene, g.ids), g.before)
+        return
       case 'move':
         // Dropped into a frame, they join it; dragged out, they leave it.
         if (g.moved) doc.commit(settle(scene, g.ids), g.before)
@@ -1067,6 +1143,9 @@
     let y: number
     let w: number
     let align = el.align
+    // A turned element (or label) turns its text box around the same middle.
+    let deg = angleOf(el)
+    let mid: Pt = isBox(el) ? center(el) : [0, 0]
     if (el.type === 'text') {
       x = el.x
       y = el.y
@@ -1087,8 +1166,13 @@
       x = mx - w / 2
       y = my - (lines * lh) / 2
       align = 'center'
+      deg = labelAngle(el)
+      mid = [mx, my]
     }
     return {
+      '--turn': `${deg}deg`,
+      '--ox': `${(mid[0] - x) * zoom}px`,
+      '--oy': `${(mid[1] - y) * zoom}px`,
       '--x': `${x * zoom + pan.x}px`,
       '--y': `${y * zoom + pan.y}px`,
       '--w': `${w * zoom + 4}px`,
@@ -1279,16 +1363,25 @@
   // --- Overlay geometry ---------------------------------------------------
 
   const hs = $derived(HANDLE / zoom)
+  /** The handle whose resize cursor fits h of a frame turned by deg (cursors only point eight ways). */
+  function cursorOf(h: Handle, deg: number): Handle {
+    const i = ALL_HANDLES.indexOf(h)
+    return ALL_HANDLES[(((i + Math.round(deg / 45)) % 8) + 8) % 8]!
+  }
   /** The element a line would dock to at the pointer, and how. */
   const hoverDock = $derived.by(() => {
     if (!hover || (tool !== 'line' && tool !== 'arrow')) return null
     const target = bindTargetAt(scene, hover, 10 / zoom, new Set())
     return target ? { target, binding: bindingAt(target, hover) } : null
   })
+  /** The outline of an element in the overlay: its own box turned with it, or what it covers. */
+  function outlineOf(el: SceneElement, by: number): { box: Box; turn: string | null } {
+    return isBox(el) ? { box: grow({ x: el.x, y: el.y, w: el.w, h: el.h }, by), turn: turnOf(el) } : { box: grow(bounds(el, scene), by), turn: null }
+  }
   const hintBox = $derived.by(() => {
     const id = bindHint ?? frameHint ?? hoverDock?.target.id
     const el = id ? find(scene, id) : undefined
-    return el && isBox(el) ? grow(bounds(el, scene), 4) : null
+    return el && isBox(el) ? outlineOf(el, 4) : null
   })
   /**
    * Where line ends dock: at the pointer before a line is drawn (in the
@@ -1309,9 +1402,9 @@
   /** Each group or element of a selection of several; the members of a single group. */
   const outlines = $derived(
     units.length > 1
-      ? units.map((u) => grow(sceneBounds(scene, new Set(u))!, 3))
+      ? units.map((u) => (u.length === 1 ? outlineOf(find(scene, u[0]!)!, 3) : { box: grow(sceneBounds(scene, new Set(u))!, 3), turn: null }))
       : selection.length > 1
-        ? selection.map((x) => grow(bounds(x, scene), 3))
+        ? selection.map((x) => outlineOf(x, 3))
         : [],
   )
   /** The entered group. */
@@ -1321,9 +1414,22 @@
     return b ? grow(b, 8) : null
   })
   const frameBox = $derived(selBox ? grow(selBox, single && isLinear(single) ? 0 : 3 / zoom) : null)
+  /** The selection frame and its handles turn with a single turned element. */
+  const frameTurn = $derived(selBox && selAngle ? rotation(selAngle, center(selBox)) : null)
+  /** Where the handle that turns the selection sits: above its frame (turned with it). */
+  const turnHandle = $derived.by((): Pt | null => {
+    if (!turnable || !selBox || editing) return null
+    return turnPt([selBox.x + selBox.w / 2, selBox.y - TURN_GAP / zoom], center(selBox), selAngle)
+  })
   const lineHandleList = $derived(mayEdit && single && isLinear(single) && !editing ? lineHandles(single, scene, MIN_PIECE / zoom) : [])
-  /** The label of the selected line, which can be moved. */
+  /** The label of the selected line, which can be moved and turned. */
   const lineLabel = $derived(mayEdit && single && isLinear(single) && !editing ? lineLabelBox(single, scene, measure) : null)
+  const labelTurn = $derived(lineLabel && single && isLinear(single) ? rotation(labelAngle(single), center(lineLabel)) : null)
+  /** Where the handle that turns the label sits: above it (turned with it). */
+  const labelTurnHandle = $derived.by((): Pt | null => {
+    if (!lineLabel || !single || !isLinear(single) || anyLocked) return null
+    return turnPt([lineLabel.x + lineLabel.w / 2, lineLabel.y - TURN_GAP / zoom], center(lineLabel), labelAngle(single))
+  })
 
   const tools: { id: Tool; icon: IconName; label: string }[] = [
     { id: 'select', icon: 'pointer', label: s.tool.select },
@@ -1540,20 +1646,35 @@
                 <rect class="scope" x={scopeBox.x} y={scopeBox.y} width={scopeBox.w} height={scopeBox.h} rx={6 / zoom} vector-effect="non-scaling-stroke" />
               {/if}
               {#if hintBox}
-                <rect class="hint" x={hintBox.x} y={hintBox.y} width={hintBox.w} height={hintBox.h} rx={6 / zoom} vector-effect="non-scaling-stroke" />
+                {@const b = hintBox.box}
+                <rect class="hint" x={b.x} y={b.y} width={b.w} height={b.h} rx={6 / zoom} transform={hintBox.turn} vector-effect="non-scaling-stroke" />
               {/if}
               {#each outlines as o, i (i)}
-                <rect class="outline" x={o.x} y={o.y} width={o.w} height={o.h} vector-effect="non-scaling-stroke" />
+                <rect class="outline" x={o.box.x} y={o.box.y} width={o.box.w} height={o.box.h} transform={o.turn} vector-effect="non-scaling-stroke" />
               {/each}
               {#if frameBox && !(single && isLinear(single)) && !editing}
-                <rect class="frame" x={frameBox.x} y={frameBox.y} width={frameBox.w} height={frameBox.h} vector-effect="non-scaling-stroke" />
-                {#each handles as h (h)}
-                  {@const hp = handlePoint(selBox!, h)}
-                  <rect class="handle h-{h}" x={hp[0] - hs / 2} y={hp[1] - hs / 2} width={hs} height={hs} rx={2 / zoom} vector-effect="non-scaling-stroke" />
-                {/each}
+                <g transform={frameTurn}>
+                  <rect class="frame" x={frameBox.x} y={frameBox.y} width={frameBox.w} height={frameBox.h} vector-effect="non-scaling-stroke" />
+                  {#if turnHandle}
+                    {@const tx = selBox!.x + selBox!.w / 2}
+                    <line class="stick" x1={tx} y1={frameBox.y} x2={tx} y2={selBox!.y - TURN_GAP / zoom + hs / 2} vector-effect="non-scaling-stroke" />
+                    <circle class="handle turn" cx={tx} cy={selBox!.y - TURN_GAP / zoom} r={hs / 2} vector-effect="non-scaling-stroke" />
+                  {/if}
+                  {#each handles as h (h)}
+                    {@const hp = handlePoint(selBox!, h)}
+                    <rect class="handle h-{cursorOf(h, selAngle)}" x={hp[0] - hs / 2} y={hp[1] - hs / 2} width={hs} height={hs} rx={2 / zoom} vector-effect="non-scaling-stroke" />
+                  {/each}
+                </g>
               {/if}
               {#if lineLabel}
-                <rect class="label" x={lineLabel.x} y={lineLabel.y} width={lineLabel.w} height={lineLabel.h} rx={4} vector-effect="non-scaling-stroke" />
+                <g transform={labelTurn}>
+                  <rect class="label" x={lineLabel.x} y={lineLabel.y} width={lineLabel.w} height={lineLabel.h} rx={4} vector-effect="non-scaling-stroke" />
+                  {#if labelTurnHandle}
+                    {@const tx = lineLabel.x + lineLabel.w / 2}
+                    <line class="stick" x1={tx} y1={lineLabel.y} x2={tx} y2={lineLabel.y - TURN_GAP / zoom + hs / 2} vector-effect="non-scaling-stroke" />
+                    <circle class="handle turn" cx={tx} cy={lineLabel.y - TURN_GAP / zoom} r={hs / 2} vector-effect="non-scaling-stroke" />
+                  {/if}
+                </g>
               {/if}
               {#each lineHandleList as h, i (i)}
                 {#if h.kind === 'segment'}
@@ -1568,6 +1689,9 @@
               {/each}
               {#if marquee}
                 <rect class="marquee" x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} vector-effect="non-scaling-stroke" />
+              {/if}
+              {#if turnHint}
+                <text class="turn-hint" x={turnHint.p[0] + 14 / zoom} y={turnHint.p[1] - 14 / zoom} font-size={12 / zoom}>{s.degrees(turnHint.angle)}</text>
               {/if}
             </g>
           </g>
@@ -1610,7 +1734,10 @@
           locked={selection.length > 0 && selection.every((e) => e.locked)}
           {lockedCount}
           frame={single !== null && isFrame(single)}
+          angle={shownAngle}
+          labelAngle={angleTargets.length > 0 && angleTargets.every(isLinear)}
           onstyle={setStyle}
+          onangle={setTurn}
           onorder={setOrder}
           onduplicate={duplicate}
           ondelete={deleteSelection}
@@ -1921,6 +2048,24 @@
     stroke: var(--accent-2);
     stroke-width: 2;
   }
+  .overlay .stick {
+    stroke: var(--accent);
+    stroke-width: 1;
+  }
+  .overlay .handle.turn {
+    cursor: grab;
+  }
+  .overlay .turn-hint {
+    fill: var(--accent);
+    font-family: var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
   .overlay .dock {
     fill: var(--accent-2);
     stroke: var(--bg);
@@ -1959,6 +2104,8 @@
     text-align: var(--align);
     white-space: pre;
     resize: none;
+    transform: rotate(var(--turn));
+    transform-origin: var(--ox) var(--oy);
   }
   .zoom {
     position: absolute;

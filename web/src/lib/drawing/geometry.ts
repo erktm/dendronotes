@@ -411,6 +411,54 @@ export function round(v: number): number {
   return Math.round(v * 100) / 100
 }
 
+// ---------------------------------------------------------------------------
+// Turning (degrees, clockwise on screen: y points down, as in SVG's rotate)
+
+/** p turned by deg around c. */
+export function turnPt(p: Pt, c: Pt, deg: number): Pt {
+  if (!deg) return p
+  const a = (deg * Math.PI) / 180
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  const dx = p[0] - c[0]
+  const dy = p[1] - c[1]
+  return [c[0] + dx * cos - dy * sin, c[1] + dx * sin + dy * cos]
+}
+
+/** The corners of a box, clockwise from the top left. */
+export function corners(b: Box): Pt[] {
+  return [
+    [b.x, b.y],
+    [b.x + b.w, b.y],
+    [b.x + b.w, b.y + b.h],
+    [b.x, b.y + b.h],
+  ]
+}
+
+/** The box around b turned by deg around c (its middle unless given). */
+export function turnedBox(b: Box, deg: number, c: Pt = center(b)): Box {
+  if (!deg) return b
+  return boxOf(corners(b).map((p) => turnPt(p, c, deg)))
+}
+
+/** An angle as 0 ≤ deg < 360, to a hundredth of a degree. */
+export function normAngle(deg: number): number {
+  if (!Number.isFinite(deg)) return 0
+  const a = ((Math.round(deg * 100) / 100) % 360 + 360) % 360
+  return a >= 360 || a === 0 ? 0 : Math.round(a * 100) / 100
+}
+
+/** The direction from a to b, in degrees. */
+export function heading(a: Pt, b: Pt): number {
+  return (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI
+}
+
+/** How far apart two angles are, the short way round (0 … 180). */
+export function angleGap(a: number, b: number): number {
+  const d = Math.abs(normAngle(a) - normAngle(b))
+  return Math.min(d, 360 - d)
+}
+
 /** Fewer points along nearly straight stretches (Ramer–Douglas–Peucker). */
 export function simplify(points: readonly Pt[], tolerance: number): Pt[] {
   if (points.length < 3) return [...points]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bendAt, bindTargetAt, elementsIn, hitAll, hitTest, lineHandleAt, lineHandles, resizeBox } from './hit'
+import { bendAt, bindTargetAt, elementsIn, hitAll, hitTest, lineHandleAt, lineHandles, onLineLabel, resizeBox } from './hit'
 import type { Pt } from './geometry'
 import { approxMeasure } from './render'
 import { type Element, type IconEl, type LinearEl, type ShapeEl, add, bindBox, emptyScene } from './scene'
@@ -110,5 +110,28 @@ describe('handles of a line', () => {
     const e = line('elbow', [[0, 0], [200, 100]])
     expect(bendAt(e, scene(e), [100, 60], 10)).toMatchObject({ kind: 'segment', index: 1, level: false })
     expect(lineHandleAt(lineHandles(s, scene(s), 30), [98, 2], 10)).toMatchObject({ kind: 'end', which: 1 })
+  })
+})
+
+describe('turned elements', () => {
+  it('are hit where they lie turned', () => {
+    // A flat bar turned a quarter stands upright around its middle (50, 50).
+    const bar = shape('b', 0, 40, { h: 20, fill: 'blue', angle: 90 })
+    const s = scene(bar)
+    expect(hitTest(s, [50, 10], 1, approxMeasure)?.id).toBe('b')
+    expect(hitTest(s, [10, 50], 1, approxMeasure)).toBeNull()
+    expect(bindTargetAt(s, [50, 95], 1, new Set())?.id).toBe('b')
+    expect(bindTargetAt(s, [95, 50], 1, new Set())).toBeNull()
+  })
+
+  it('hit a turned label where it lies turned', () => {
+    const l: LinearEl = {
+      id: 'l', type: 'line', points: [[0, 0], [200, 0]], path: 'straight', start: null, end: null, startHead: 'none', endHead: 'none',
+      stroke: 'ink', width: 2, dash: 'solid', seed: 1, text: 'long label text', font: 'sans', size: 20, align: 'center',
+      label: { at: 0.5, off: [0, 0], angle: 90 },
+    }
+    const s = scene(l)
+    expect(onLineLabel(l, s, approxMeasure, [100, -50])).toBe(true)
+    expect(onLineLabel(l, s, approxMeasure, [160, 0])).toBe(false)
   })
 })

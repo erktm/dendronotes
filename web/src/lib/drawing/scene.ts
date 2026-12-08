@@ -25,9 +25,12 @@ import {
   contains,
   facingSide,
   inBox,
+  normAngle,
   outlinePoint,
   round,
   sidePoint,
+  turnPt,
+  turnedBox,
   union,
 } from './geometry'
 
@@ -73,7 +76,13 @@ export interface TextStyle {
   align: Align
 }
 
-export interface ShapeEl extends Common, Box, TextStyle {
+/** Shapes, text and pictures can be turned around their middle. */
+interface Turnable {
+  /** Degrees clockwise (0 … 360); without, upright. */
+  angle?: number
+}
+
+export interface ShapeEl extends Common, Box, TextStyle, Turnable {
   type: ShapeType
   fill: Fill
   rounded: boolean
@@ -82,11 +91,11 @@ export interface ShapeEl extends Common, Box, TextStyle {
 }
 
 /** Free text; w and h are the measured size of its lines. */
-export interface TextEl extends Common, Box, TextStyle {
+export interface TextEl extends Common, Box, TextStyle, Turnable {
   type: 'text'
 }
 
-export interface ImageEl extends Common, Box {
+export interface ImageEl extends Common, Box, Turnable {
   type: 'image'
   /** Key into Scene.files. */
   file: string
@@ -99,7 +108,7 @@ export interface ImageEl extends Common, Box {
 }
 
 /** A built-in icon (lib/drawing/icons.ts), drawn in the stroke color. */
-export interface IconEl extends Common, Box {
+export interface IconEl extends Common, Box, Turnable {
   type: 'icon'
   /** Name of the built-in icon. */
   icon: string
@@ -118,6 +127,8 @@ export interface Binding {
 export interface LabelPlace {
   at: number
   off: Pt
+  /** Degrees clockwise around its middle; without, level. */
+  angle?: number
 }
 
 export interface LinearEl extends Common, TextStyle {
@@ -186,6 +197,15 @@ export const isShape = (e: Element): e is ShapeEl => isShapeType(e.type)
 export const isLinear = (e: Element): e is LinearEl => e.type === 'line' || e.type === 'arrow'
 export const isFrame = (e: Element): e is FrameEl => e.type === 'frame'
 export const isBox = (e: Element): e is BoxEl => isShape(e) || e.type === 'text' || e.type === 'image' || e.type === 'icon' || isFrame(e)
+/** Elements that can be turned: everything with a box but frames. */
+export const isTurnable = (e: Element): e is ShapeEl | TextEl | ImageEl | IconEl => isBox(e) && !isFrame(e)
+/** How far an element is turned (degrees clockwise). */
+export const angleOf = (e: Element): number => (isTurnable(e) ? (e.angle ?? 0) : 0)
+/** p in the frame of an element as if it were upright (around its middle). */
+export const toUpright = (e: Element, p: Pt): Pt => (isBox(e) ? turnPt(p, center(e), -angleOf(e)) : p)
+/** A point of an upright element where it lies now that it is turned. */
+export const toTurned = (e: Element, p: Pt): Pt => (isBox(e) ? turnPt(p, center(e), angleOf(e)) : p)
+
 /** Elements with a label, text or title. */
 export const hasText = (e: Element): e is ShapeEl | TextEl | LinearEl | FrameEl => isShape(e) || e.type === 'text' || isLinear(e) || isFrame(e)
 
@@ -245,7 +265,7 @@ export const BIND_GAP = 6
 function leavesHorizontally(scene: Scene, bind: Binding | null, p: Pt, next: Pt): boolean {
   const target = bind && find(scene, bind.id)
   if (target && isBox(target)) {
-    const b = bindBox(target)
+    const b = turnedBox(bindBox(target), angleOf(target), center(target))
     if (p[0] <= b.x || p[0] >= b.x + b.w) return true
     if (p[1] <= b.y || p[1] >= b.y + b.h) return false
   }
@@ -286,38 +306,47 @@ function dedupe(points: Pt[]): Pt[] {
   return points.filter((p, i) => i === 0 || p[0] !== points[i - 1]![0] || p[1] !== points[i - 1]![1])
 }
 
-/** The point of target's box an end stuck to it aims from: its spot, or the middle. */
-export function anchorOf(target: BoxEl, at?: Pt): Pt {
+/** The point of target's box an end stuck to it aims from: its spot, or the middle (target as if upright). */
+function uprightAnchor(target: BoxEl, at?: Pt): Pt {
   const b = bindBox(target)
   return at ? [b.x + at[0] * b.w, b.y + at[1] * b.h] : center(b)
 }
 
+/** The point of target's box an end stuck to it aims from: its spot (turned with it), or the middle. */
+export function anchorOf(target: BoxEl, at?: Pt): Pt {
+  return toTurned(target, uprightAnchor(target, at))
+}
+
 /**
  * Where an end bound to target goes: at its spot of the outline (at), or
- * where the outline faces the point the line comes from.
+ * where the outline faces the point the line comes from. A turned element
+ * is worked out upright, and the point turned with it.
  */
-export function endPoint(target: BoxEl, from: Pt, elbow: boolean, at?: Pt): Pt {
+export function endPoint(target: BoxEl, toward: Pt, elbow: boolean, at?: Pt): Pt {
   const b = bindBox(target)
+  const from = toUpright(target, toward)
   let p: Pt
   if (at && elbow) {
     // The nearest side, at the spot's place along it.
-    const [ax, ay] = anchorOf(target, at)
+    const [ax, ay] = uprightAnchor(target, at)
     const near = Math.min(at[0], 1 - at[0], at[1], 1 - at[1])
     if (near === at[0]) p = [b.x - BIND_GAP, ay]
     else if (near === 1 - at[0]) p = [b.x + b.w + BIND_GAP, ay]
     else if (near === at[1]) p = [ax, b.y - BIND_GAP]
     else p = [ax, b.y + b.h + BIND_GAP]
   } else if (at) {
-    p = outlinePoint(b, outlineOf(target), anchorOf(target, at), BIND_GAP)
+    p = outlinePoint(b, outlineOf(target), uprightAnchor(target, at), BIND_GAP)
   } else {
     p = elbow ? sidePoint(b, facingSide(b, from), BIND_GAP) : outlinePoint(b, outlineOf(target), from, BIND_GAP)
   }
+  p = toTurned(target, p)
   return [round(p[0]), round(p[1])]
 }
 
 /** How an end dropped at p sticks to target: to that spot, or, near the middle, to the side facing the other end. */
-export function bindingAt(target: BoxEl, p: Pt): Binding {
+export function bindingAt(target: BoxEl, at: Pt): Binding {
   const b = bindBox(target)
+  const p = toUpright(target, at)
   const fx = (p[0] - b.x) / Math.max(b.w, 1e-9)
   const fy = (p[1] - b.y) / Math.max(b.h, 1e-9)
   if (Math.abs(fx - 0.5) < 0.2 && Math.abs(fy - 0.5) < 0.2) return { id: target.id }
@@ -378,9 +407,9 @@ export function find(scene: Scene, id: string): Element | undefined {
   return scene.elements.find((e) => e.id === id)
 }
 
-/** The bounding box of an element as drawn (without the stroke width). */
+/** The bounding box of an element as drawn (without the stroke width); around a turned one, upright. */
 export function bounds(el: Element, scene: Scene): Box {
-  if (isBox(el)) return { x: el.x, y: el.y, w: el.w, h: el.h }
+  if (isBox(el)) return turnedBox({ x: el.x, y: el.y, w: el.w, h: el.h }, angleOf(el))
   if (isLinear(el)) return boxOf(trace(el, scene))
   return boxOf(el.points)
 }
@@ -496,16 +525,97 @@ export function reorder(scene: Scene, picked: ReadonlySet<string>, order: Order)
   return orderFrames({ ...scene, elements: els })
 }
 
-/** Fits an element into a new box (shapes, text and pictures take it; lines scale). */
+/**
+ * Fits an element into a new box (shapes, text and pictures take it; lines
+ * scale). A turned element keeps its angle: its middle goes along, and each
+ * of its sides stretches as far as the box does in that direction.
+ */
 export function fit(el: Element, from: Box, to: Box): Element {
   const sx = from.w > 0 ? to.w / from.w : 1
   const sy = from.h > 0 ? to.h / from.h : 1
   const map = ([x, y]: Pt): Pt => [round(to.x + (x - from.x) * sx), round(to.y + (y - from.y) * sy)]
+  const a = (angleOf(el) * Math.PI) / 180
+  if (isBox(el) && a) {
+    const [cx, cy] = center(el)
+    const w = round(Math.max(1, el.w * Math.hypot(sx * Math.cos(a), sy * Math.sin(a))))
+    const h = round(Math.max(1, el.h * Math.hypot(sx * Math.sin(a), sy * Math.cos(a))))
+    const mx = to.x + (cx - from.x) * sx
+    const my = to.y + (cy - from.y) * sy
+    return { ...el, x: round(mx - w / 2), y: round(my - h / 2), w, h }
+  }
   if (isBox(el)) {
     const [x, y] = map([el.x, el.y])
     return { ...el, x, y, w: round(Math.max(1, el.w * sx)), h: round(Math.max(1, el.h * sy)) }
   }
   return { ...el, points: el.points.map(map) }
+}
+
+// ---------------------------------------------------------------------------
+// Turning
+
+/** The element turned to deg (around its middle). */
+export function withAngle<E extends ShapeEl | TextEl | ImageEl | IconEl>(e: E, deg: number): E {
+  const angle = normAngle(deg)
+  const { angle: _, ...rest } = e
+  return (angle ? { ...rest, angle } : rest) as E
+}
+
+/** A line's label turned to deg (around its middle). */
+function labelTurned(label: LabelPlace, deg: number): LabelPlace {
+  const angle = normAngle(deg)
+  const { angle: _, ...rest } = label
+  return angle ? { ...rest, angle } : rest
+}
+
+const LABEL_MIDDLE: LabelPlace = { at: 0.5, off: [0, 0] }
+
+/**
+ * Turns elements by deg around pivot: shapes, text and pictures go round it
+ * and turn as much themselves, lines and strokes point by point (a line's
+ * label along). Frames stay upright. Lines stay bound to their elements.
+ */
+export function turn(scene: Scene, ids: ReadonlySet<string>, pivot: Pt, deg: number): Scene {
+  if (!deg) return scene
+  // Rounded, and never -0 (which a file would keep as 0 anyway).
+  const t = (p: Pt, c: Pt = pivot): Pt => {
+    const q = turnPt(p, c, deg)
+    return [round(q[0]) + 0, round(q[1]) + 0]
+  }
+  const elements = scene.elements.map((e): Element => {
+    if (!ids.has(e.id) || isFrame(e)) return e
+    if (isTurnable(e)) {
+      const [cx, cy] = turnPt(center(e), pivot, deg)
+      return withAngle({ ...e, x: round(cx - e.w / 2), y: round(cy - e.h / 2) }, angleOf(e) + deg)
+    }
+    if (isLinear(e)) {
+      const points = e.points.map((p) => t(p))
+      if (e.text.trim() === '') return { ...e, points }
+      // The label keeps its place by the line, turned with everything else.
+      const label = e.label ?? LABEL_MIDDLE
+      return { ...e, points, label: labelTurned({ ...label, off: t(label.off, [0, 0]) }, (label.angle ?? 0) + deg) }
+    }
+    return isBox(e) ? e : { ...e, points: e.points.map((p) => t(p)) }
+  })
+  return reattach({ ...scene, elements }, ids)
+}
+
+/**
+ * Turns elements to deg (or by what deg makes of the angle each has now),
+ * each around its own middle; a line's label (with text) turns instead of
+ * the line.
+ */
+export function setAngle(scene: Scene, ids: ReadonlySet<string>, deg: number | ((now: number) => number)): Scene {
+  const to = (now: number) => normAngle(typeof deg === 'number' ? deg : deg(now))
+  const changed = scene.elements.flatMap((e): Element[] => {
+    if (!ids.has(e.id)) return []
+    if (isTurnable(e)) return angleOf(e) === to(angleOf(e)) ? [] : [withAngle(e, to(angleOf(e)))]
+    if (isLinear(e) && e.text.trim() !== '') {
+      const label = e.label ?? LABEL_MIDDLE
+      return (label.angle ?? 0) === to(label.angle ?? 0) ? [] : [{ ...e, label: labelTurned(label, to(label.angle ?? 0)) }]
+    }
+    return []
+  })
+  return changed.length ? replace(scene, ...changed) : scene
 }
 
 /** Drops pictures no element uses any more. */
@@ -876,6 +986,12 @@ function box(o: Record<string, unknown>): Box {
   return { x: coord(o.x), y: coord(o.y), w: num(o.w, 0, LIMITS.size, 0), h: num(o.h, 0, LIMITS.size, 0) }
 }
 
+/** The angle, only when turned: upright elements stay as older files have them. */
+function turned(o: Record<string, unknown>): { angle?: number } {
+  const angle = normAngle(num(o.angle, -1e6, 1e6, 0))
+  return angle ? { angle } : {}
+}
+
 function sanitizeElement(v: unknown, files: Record<string, FileData>): Element | null {
   const o = obj(v)
   if (!o || typeof o.id !== 'string' || !ID.test(o.id)) return null
@@ -895,9 +1011,10 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
         fill: o.fill === 'none' || !isColor(o.fill) ? 'none' : o.fill,
         rounded: o.rounded === true,
         flip: o.flip === true && FLIPPABLE.has(o.type),
+        ...turned(o),
       }
     case 'text':
-      return { ...base, ...box(o), ...textStyle(o), type: 'text', align: oneOf(o.align, ['left', 'center', 'right'] as const, 'left') }
+      return { ...base, ...box(o), ...textStyle(o), type: 'text', align: oneOf(o.align, ['left', 'center', 'right'] as const, 'left'), ...turned(o) }
     case 'frame':
       return {
         ...base, ...box(o), ...textStyle(o), type: 'frame',
@@ -907,11 +1024,11 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
       }
     case 'image':
       if (typeof o.file !== 'string' || !files[o.file]) return null
-      return { ...base, ...box(o), type: 'image', file: o.file, mono: o.mono === true }
+      return { ...base, ...box(o), type: 'image', file: o.file, mono: o.mono === true, ...turned(o) }
     case 'icon':
       // Only icons dendronotes knows: the picture comes from it, never from the file.
       if (typeof o.icon !== 'string' || !builtinIcon(o.icon)) return null
-      return { ...base, ...box(o), type: 'icon', icon: o.icon }
+      return { ...base, ...box(o), type: 'icon', icon: o.icon, ...turned(o) }
     case 'line':
     case 'arrow': {
       const pts = Array.isArray(o.points) ? o.points.slice(0, LIMITS.linePoints).map(point).filter((p): p is Pt => p !== null) : []
@@ -924,7 +1041,7 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
         return at && at.length === 2 && unit(at[0]) && unit(at[1]) ? { id: bo.id, at: [at[0] as number, at[1] as number] } : { id: bo.id }
       }
       const lo = obj(o.label)
-      const label: LabelPlace | null = lo ? { at: num(lo.at, 0, 1, 0.5), off: point(lo.off) ?? [0, 0] } : null
+      const label: LabelPlace | null = lo ? { at: num(lo.at, 0, 1, 0.5), off: point(lo.off) ?? [0, 0], ...turned(lo) } : null
       return {
         ...base, ...textStyle(o), type: o.type,
         ...(label ? { label } : {}),

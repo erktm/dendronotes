@@ -26,7 +26,10 @@
     locked,
     lockedCount,
     frame,
+    angle,
+    labelAngle,
     onstyle,
+    onangle,
     onorder,
     onduplicate,
     ondelete,
@@ -58,7 +61,13 @@
     lockedCount: number
     /** A single frame is selected. */
     frame: boolean
+    /** How far the selection is turned (its first element), or null when nothing selected turns. */
+    angle: number | null
+    /** Only labels of lines turn. */
+    labelAngle: boolean
     onstyle: (patch: Partial<Style>) => void
+    /** Turns to an angle, or by what a function makes of each one's angle. */
+    onangle: (deg: number | ((now: number) => number)) => void
     onorder: (order: Order) => void
     onduplicate: () => void
     ondelete: () => void
@@ -164,6 +173,36 @@
     </fieldset>
   {/if}
 
+  {#if angle !== null}
+    {@const legend = labelAngle ? s.labelAngle : s.angle}
+    <fieldset>
+      <legend>{legend}</legend>
+      <div class="row">
+        <label class="angle">
+          <input
+            type="number"
+            inputmode="decimal"
+            step="1"
+            value={Math.round(angle * 100) / 100}
+            aria-label={legend}
+            onchange={(e) => {
+              const v = e.currentTarget.valueAsNumber
+              if (Number.isFinite(v)) onangle(v)
+            }}
+          />
+          <span aria-hidden="true">°</span>
+        </label>
+        <button type="button" class="opt" title={s.turnLeft} aria-label={s.turnLeft} onclick={() => onangle((now) => now - 90)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5v5h5M4.8 9.5A7.5 7.5 0 1 1 6.2 17.5" stroke-width="1.8" stroke-linejoin="round" /></svg>
+        </button>
+        <button type="button" class="opt" title={s.turnRight} aria-label={s.turnRight} onclick={() => onangle((now) => now + 90)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 4.5v5h-5M19.2 9.5A7.5 7.5 0 1 0 17.8 17.5" stroke-width="1.8" stroke-linejoin="round" /></svg>
+        </button>
+      </div>
+      <p class="explain">{labelAngle ? s.labelAngleTip : s.angleTip}</p>
+    </fieldset>
+  {/if}
+
   {#if keys.has('startHead')}
     <fieldset>
       <legend>{s.ends}</legend>
@@ -194,7 +233,7 @@
           </button>
         {/each}
       </div>
-      {#if hasSelection}<p class="tip">{s.courseTip[style.path]}</p>{/if}
+      {#if hasSelection}<p class="explain">{s.courseTip[style.path]}</p>{/if}
     </fieldset>
   {/if}
 
@@ -320,7 +359,7 @@
     font-size: var(--text-xs);
     font-weight: 600;
   }
-  .tip {
+  .explain {
     margin: 0;
     color: var(--text-faint);
     font-size: var(--text-xs);
@@ -433,6 +472,24 @@
     background: var(--bg);
     color: var(--text);
     font-size: var(--text-sm);
+  }
+  .angle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .angle input {
+    width: 68px;
+    height: 32px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
   }
   .toggle {
     display: flex;

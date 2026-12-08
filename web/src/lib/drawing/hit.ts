@@ -1,10 +1,25 @@
 // What the pointer is on in the editor: elements, the elements lines may
 // stick to, and the handles of a selection.
 
-import { type Box, type Pt, contains, dist, grow, inBox, insideOutline, outlineDist, polylineDist, round } from './geometry'
+import { type Box, type Pt, center, contains, dist, grow, inBox, insideOutline, outlineDist, polylineDist, round, turnPt } from './geometry'
 import { CURVE_STEPS, cubicAt, curvePieces, curveTrace, isLevel, nearestPiece } from './path'
-import { type Measure, frameTitle, lineLabelBox } from './render'
-import { type BoxEl, type Element, type LinearEl, type Scene, bindBox, bounds, isBox, isFrame, isLinear, isShape, outlineOf, route, trace } from './scene'
+import { type Measure, frameTitle, labelAngle, lineLabelBox } from './render'
+import {
+  type BoxEl,
+  type Element,
+  type LinearEl,
+  type Scene,
+  bindBox,
+  bounds,
+  isBox,
+  isFrame,
+  isLinear,
+  isShape,
+  outlineOf,
+  route,
+  toUpright,
+  trace,
+} from './scene'
 
 /** The topmost element at p; tol is the reach in scene units. Locked elements are passed by. */
 export function hitTest(scene: Scene, p: Pt, tol: number, measure: Measure): Element | null {
@@ -21,7 +36,15 @@ export function hitAll(scene: Scene, p: Pt, tol: number, measure: Measure, locke
   return out
 }
 
-function hits(el: Element, scene: Scene, p: Pt, tol: number, measure: Measure): boolean {
+/** Whether p lies on the label of a line (turned with it). */
+export function onLineLabel(el: LinearEl, scene: Scene, measure: Measure, p: Pt): boolean {
+  const box = lineLabelBox(el, scene, measure)
+  return box !== null && inBox(turnPt(p, center(box), -labelAngle(el)), box)
+}
+
+function hits(el: Element, scene: Scene, at: Pt, tol: number, measure: Measure): boolean {
+  // A turned element is hit where it lies upright.
+  const p = toUpright(el, at)
   if (isFrame(el)) {
     // At its outline and title only, so what lies in it stays reachable and a marquee starts inside.
     const title = frameTitle(el, measure)
@@ -34,10 +57,7 @@ function hits(el: Element, scene: Scene, p: Pt, tol: number, measure: Measure): 
   }
   // An icon is picked where it is drawn, so that what lies close to it stays reachable.
   if (isBox(el)) return inBox(p, grow(bindBox(el), tol))
-  if (isLinear(el)) {
-    const label = lineLabelBox(el, scene, measure)
-    return polylineDist(p, trace(el, scene)) <= tol || (label !== null && inBox(p, label))
-  }
+  if (isLinear(el)) return polylineDist(p, trace(el, scene)) <= tol || onLineLabel(el, scene, measure, p)
   return polylineDist(p, el.points) <= tol
 }
 
@@ -45,7 +65,7 @@ function hits(el: Element, scene: Scene, p: Pt, tol: number, measure: Measure): 
 export function shapeAt(scene: Scene, p: Pt): Element | null {
   for (let i = scene.elements.length - 1; i >= 0; i--) {
     const el = scene.elements[i]!
-    if (isShape(el) && !el.locked && insideOutline(p, el, outlineOf(el))) return el
+    if (isShape(el) && !el.locked && insideOutline(toUpright(el, p), el, outlineOf(el))) return el
   }
   return null
 }
@@ -60,7 +80,7 @@ export function bindTargetAt(scene: Scene, p: Pt, tol: number, exclude: Readonly
       if (outlineDist(p, el, 'rect') <= tol) return el
       continue
     }
-    if (insideOutline(p, grow(bindBox(el), tol), outlineOf(el))) return el
+    if (insideOutline(toUpright(el, p), grow(bindBox(el), tol), outlineOf(el))) return el
   }
   return null
 }

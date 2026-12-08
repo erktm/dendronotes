@@ -25,9 +25,11 @@ import {
   replace,
   route,
   sanitizeScene,
+  setAngle,
   trace,
+  turn,
 } from './scene'
-import { type Pt, insideOutline, outlineDist } from './geometry'
+import { type Pt, insideOutline, normAngle, outlineDist, turnPt } from './geometry'
 import { random, sketchEllipse, sketchLines } from './sketch'
 import { builtinIcon, iconBounds, pathPoints } from './icons'
 
@@ -383,5 +385,105 @@ describe('sketchy strokes', () => {
   it('draw from a repeatable sequence', () => {
     const [a, b] = [random(42), random(42)]
     for (let i = 0; i < 5; i++) expect(a()).toBe(b())
+  })
+})
+
+describe('turning', () => {
+  const turned = (el: ShapeEl, angle: number): ShapeEl => ({ ...el, angle })
+  const close = (p: Pt, q: Pt) => {
+    expect(p[0]).toBeCloseTo(q[0], 1)
+    expect(p[1]).toBeCloseTo(q[1], 1)
+  }
+
+  it('keeps angles between 0 and 360 degrees, clockwise', () => {
+    expect(normAngle(-90)).toBe(270)
+    expect(normAngle(720)).toBe(0)
+    expect(normAngle(45.123)).toBe(45.12)
+    close(turnPt([10, 0], [0, 0], 90), [0, 10])
+  })
+
+  it('covers the corners of a turned shape', () => {
+    const b = bounds(turned(rect('a', 0, 0, 100, 60), 90), emptyScene())
+    expect(b.x).toBeCloseTo(20)
+    expect(b.y).toBeCloseTo(-20)
+    expect(b.w).toBeCloseTo(60)
+    expect(b.h).toBeCloseTo(100)
+  })
+
+  it('docks lines to the outline as it is turned', () => {
+    // Turned upright, the wide shape stands tall: its right side is at 80.
+    const s = scene(turned(rect('a', 0, 0, 100, 60), 90), rect('b', 300, 0), arrow('l', 'a', 'b'))
+    const [p] = ends(s, 'l')
+    close(p, [80 + BIND_GAP, 30])
+  })
+
+  it('turns a spot of the outline with its element', () => {
+    // The middle of the right side, turned a quarter clockwise, is the middle of the bottom.
+    const a = turned(rect('a', 0, 0, 100, 60), 90)
+    const s = scene(a, { ...arrow('l', null, null), start: { id: 'a', at: [1, 0.5] } })
+    close(ends(s, 'l')[0], [50, 80 + BIND_GAP])
+    expect(bindingAt(a, [50, 80])).toEqual({ id: 'a', at: [1, 0.5] })
+  })
+
+  it('turns a selection around its middle, each element as much, and keeps lines bound', () => {
+    const s = scene(rect('a', 0, 0), rect('b', 200, 0), arrow('l', 'a', 'b'))
+    const t = turn(s, new Set(['a', 'b']), [150, 30], 90)
+    expect(shape(t, 'a')).toMatchObject({ x: 100, y: -100, w: 100, h: 60, angle: 90 })
+    expect(shape(t, 'b')).toMatchObject({ x: 100, y: 100, angle: 90 })
+    // The line now runs down from a to b.
+    const [p, q] = ends(t, 'l')
+    close(p, [150, -20 + BIND_GAP])
+    close(q, [150, 80 - BIND_GAP])
+    expect(shape(turn(t, new Set(['a']), [150, -70], -90), 'a').angle).toBeUndefined()
+  })
+
+  it('turns the label of a line along with it, where it sits by the line', () => {
+    const l = { ...arrow('l', null, null), points: [[0, 0], [200, 0]] as Pt[], text: 'path', label: { at: 0.5, off: [0, -20] as Pt } }
+    const t = line(turn(scene(l), new Set(['l']), [100, 0], 90), 'l')
+    expect(t.points).toEqual([[100, -100], [100, 100]])
+    expect(t.label).toEqual({ at: 0.5, off: [20, 0], angle: 90 })
+  })
+
+  it('sets the angle of each element around its own middle, and of the labels of lines', () => {
+    const l = { ...arrow('l', null, null), text: 'path' }
+    const bare = arrow('m', null, null)
+    let s = setAngle(scene(rect('a', 0, 0), rect('b', 200, 0, 50, 50), l, bare), new Set(['a', 'b', 'l', 'm']), 45)
+    expect(shape(s, 'a')).toMatchObject({ x: 0, y: 0, angle: 45 })
+    expect(shape(s, 'b')).toMatchObject({ x: 200, y: 0, angle: 45 })
+    expect(line(s, 'l').label).toEqual({ at: 0.5, off: [0, 0], angle: 45 })
+    expect(line(s, 'm').label).toBeUndefined()
+    s = setAngle(s, new Set(['a']), (now) => now - 90)
+    expect(shape(s, 'a').angle).toBe(315)
+    expect(shape(setAngle(s, new Set(['a']), 0), 'a').angle).toBeUndefined()
+  })
+
+  it('fits a turned element into a new box, keeping its angle', () => {
+    // Twice as wide: the turned shape, standing tall, gets twice as thick.
+    const a = turned(rect('a', 0, 0, 100, 60), 90)
+    const from = bounds(a, emptyScene())
+    const f = fit(a, from, { ...from, w: from.w * 2 }) as ShapeEl
+    expect(f).toMatchObject({ x: 30, y: -30, w: 100, h: 120, angle: 90 })
+    const b = bounds(f, emptyScene())
+    expect(b.x).toBeCloseTo(from.x)
+    expect(b.w).toBeCloseTo(from.w * 2)
+  })
+
+  it('reads angles from files: only of what can turn, and only when turned', () => {
+    const s = sanitizeScene({
+      version: 1,
+      elements: [
+        { ...rect('a', 0, 0), angle: -90 },
+        { ...rect('b', 0, 0), angle: 720 },
+        { ...rect('c', 0, 0), angle: 'up' },
+        { id: 'f', type: 'frame', x: 0, y: 0, w: 10, h: 10, angle: 30 },
+        { ...arrow('l', null, null), angle: 30, text: 'x', label: { at: 0.5, off: [0, 0], angle: 400 } },
+      ],
+    })!
+    expect(shape(s, 'a').angle).toBe(270)
+    expect('angle' in shape(s, 'b')).toBe(false)
+    expect('angle' in shape(s, 'c')).toBe(false)
+    expect('angle' in find(s, 'f')!).toBe(false)
+    expect('angle' in line(s, 'l')).toBe(false)
+    expect(line(s, 'l').label).toEqual({ at: 0.5, off: [0, 0], angle: 40 })
   })
 })
