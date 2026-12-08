@@ -15,6 +15,7 @@
 
 import { type Color, type Fill, isColor } from './colors'
 import { builtinIcon, iconBounds } from './icons'
+import { bowPoint, curveTrace, follow, orthogonal } from './path'
 import {
   type Box,
   type Outline,
@@ -45,6 +46,9 @@ export const STROKE_WIDTHS = [1, 2, 4] as const
 export const FONT_SIZES = [14, 20, 28, 40] as const
 export const FONTS: readonly FontFamily[] = ['sans', 'serif', 'mono']
 export const HEADS: readonly Head[] = ['none', 'arrow', 'triangle', 'dot']
+/** How a line runs through its points: straight pieces, a smooth curve, or right angles. */
+export type LinePath = 'straight' | 'curved' | 'elbow'
+export const LINE_PATHS: readonly LinePath[] = ['straight', 'curved', 'elbow']
 
 interface Common {
   id: string
@@ -111,11 +115,26 @@ export interface Binding {
   at?: Pt
 }
 
+export interface LabelPlace {
+  at: number
+  off: Pt
+}
+
 export interface LinearEl extends Common, TextStyle {
   type: LinearType
-  /** Start and end; elbow lines are routed between them. */
-  points: [Pt, Pt]
-  elbow: boolean
+  /**
+   * Start, the points the line runs through, end (at least start and end).
+   * A curve without points of its own bows gently; right angles without
+   * points of their own are routed between the ends, with points they are
+   * the corners.
+   */
+  points: Pt[]
+  path: LinePath
+  /**
+   * Where the label sits: a share of the way along the line (0 … 1), and
+   * moved off it by off. Without, in the middle on the line.
+   */
+  label?: LabelPlace
   start: Binding | null
   end: Binding | null
   startHead: Head
@@ -218,32 +237,49 @@ export function newSeed(): number {
 /** How far a bound end stays from the outline. */
 export const BIND_GAP = 6
 
-/** The points of a line as drawn: elbow lines get their corners. */
-export function route(el: LinearEl, scene: Scene): Pt[] {
-  const [a, b] = el.points
-  if (!el.elbow) return [a, b]
-  // An end leaves its element the way it sits next to it: beside it
-  // horizontally, above or below it vertically.
-  const leavesHorizontally = (bind: Binding | null, p: Pt, other: Pt): boolean => {
-    const target = bind && find(scene, bind.id)
-    if (target && isBox(target)) {
-      const b = bindBox(target)
-      if (p[0] <= b.x || p[0] >= b.x + b.w) return true
-      if (p[1] <= b.y || p[1] >= b.y + b.h) return false
-    }
-    return Math.abs(other[0] - p[0]) >= Math.abs(other[1] - p[1])
+/**
+ * Whether an end of a right-angled line leaves the way it sits next to its
+ * element: beside it horizontally, above or below it vertically (free ends
+ * the way toward the next point is longer).
+ */
+function leavesHorizontally(scene: Scene, bind: Binding | null, p: Pt, next: Pt): boolean {
+  const target = bind && find(scene, bind.id)
+  if (target && isBox(target)) {
+    const b = bindBox(target)
+    if (p[0] <= b.x || p[0] >= b.x + b.w) return true
+    if (p[1] <= b.y || p[1] >= b.y + b.h) return false
   }
-  const h0 = leavesHorizontally(el.start, a, b)
-  const h1 = leavesHorizontally(el.end, b, a)
+  return Math.abs(next[0] - p[0]) >= Math.abs(next[1] - p[1])
+}
+
+/**
+ * The points a line is drawn through: its own, a curve's bow, or the corners
+ * of right angles.
+ */
+export function route(el: LinearEl, scene: Scene): Pt[] {
+  const pts = el.points
+  const a = pts[0]!
+  const b = pts[pts.length - 1]!
+  if (el.path === 'straight') return pts
+  if (el.path === 'curved') return pts.length === 2 ? [a, bowPoint(a, b), b] : pts
+  const h0 = leavesHorizontally(scene, el.start, a, pts[1]!)
+  const h1 = leavesHorizontally(scene, el.end, b, pts[pts.length - 2]!)
+  if (pts.length > 2) return orthogonal(pts, h0, h1)
   if (h0 && h1) {
-    const mx = (a[0] + b[0]) / 2
+    const mx = round((a[0] + b[0]) / 2)
     return dedupe([a, [mx, a[1]], [mx, b[1]], b])
   }
   if (!h0 && !h1) {
-    const my = (a[1] + b[1]) / 2
+    const my = round((a[1] + b[1]) / 2)
     return dedupe([a, [a[0], my], [b[0], my], b])
   }
   return dedupe(h0 ? [a, [b[0], a[1]], b] : [a, [a[0], b[1]], b])
+}
+
+/** The course of a line as a polyline: its route, a curve followed closely. */
+export function trace(el: LinearEl, scene: Scene): Pt[] {
+  const r = route(el, scene)
+  return el.path === 'curved' ? curveTrace(r) : r
 }
 
 function dedupe(points: Pt[]): Pt[] {
@@ -296,17 +332,30 @@ export function attach(el: LinearEl, scene: Scene): LinearEl {
   const s = startEl && isBox(startEl) ? startEl : null
   const t = endEl && isBox(endEl) ? endEl : null
   if (!s && !t) return el.start || el.end ? { ...el, start: null, end: null } : el
-  let [a, b] = el.points
-  // Each end aims at the other element's spot or middle, or at the other free end.
-  const aimA: Pt = t ? anchorOf(t, el.end?.at) : b
-  const aimB: Pt = s ? anchorOf(s, el.start?.at) : a
-  if (s) a = endPoint(s, aimA, el.elbow, el.start?.at)
-  if (t) b = endPoint(t, aimB, el.elbow, el.end?.at)
+  const pts = el.points
+  const n = pts.length
+  const elbow = el.path === 'elbow'
+  let a = pts[0]!
+  let b = pts[n - 1]!
+  // Each end aims at the point next to it; without points between, at the
+  // other element's spot or middle, or at the other free end.
+  const aimA: Pt = n > 2 ? pts[1]! : t ? anchorOf(t, el.end?.at) : b
+  const aimB: Pt = n > 2 ? pts[n - 2]! : s ? anchorOf(s, el.start?.at) : a
+  if (s) a = endPoint(s, aimA, elbow, el.start?.at)
+  if (t) b = endPoint(t, aimB, elbow, el.end?.at)
   const same = (p: Pt, q: Pt) => p[0] === q[0] && p[1] === q[1]
   const start = s ? el.start : null
   const end = t ? el.end : null
-  if (same(a, el.points[0]) && same(b, el.points[1]) && start === el.start && end === el.end) return el
-  return { ...el, points: [a, b], start, end }
+  if (same(a, pts[0]!) && same(b, pts[n - 1]!) && start === el.start && end === el.end) return el
+  const points = [...pts]
+  points[0] = a
+  points[n - 1] = b
+  if (elbow && n > 2) {
+    // The corners next to the ends move along, so the pieces stay level.
+    points[1] = follow(pts[0]!, points[1]!, a)
+    points[n - 2] = follow(pts[n - 1]!, points[n - 2]!, b)
+  }
+  return { ...el, points, start, end }
 }
 
 /** Reattaches every line bound to one of ids (all lines without ids). */
@@ -332,7 +381,7 @@ export function find(scene: Scene, id: string): Element | undefined {
 /** The bounding box of an element as drawn (without the stroke width). */
 export function bounds(el: Element, scene: Scene): Box {
   if (isBox(el)) return { x: el.x, y: el.y, w: el.w, h: el.h }
-  if (isLinear(el)) return boxOf(route(el, scene))
+  if (isLinear(el)) return boxOf(trace(el, scene))
   return boxOf(el.points)
 }
 
@@ -360,29 +409,17 @@ export function update<E extends Element>(scene: Scene, el: E, patch: Partial<E>
 
 function translate(el: Element, dx: number, dy: number): Element {
   if (isBox(el)) return { ...el, x: round(el.x + dx), y: round(el.y + dy) }
-  if (isLinear(el)) {
-    const [a, b] = el.points
-    return { ...el, points: [[round(a[0] + dx), round(a[1] + dy)], [round(b[0] + dx), round(b[1] + dy)]] }
-  }
   return { ...el, points: el.points.map(([x, y]): Pt => [round(x + dx), round(y + dy)]) }
 }
 
 /**
- * Moves elements, and what lies in the frames among them. A line keeps an
- * end bound only if the element it sticks to moves along; lines bound to
- * moved elements follow them.
+ * Moves elements, and what lies in the frames among them. Lines stay bound:
+ * an end stuck to an element that stays keeps to it while the rest of the
+ * line moves, and lines bound to moved elements follow them.
  */
 export function move(scene: Scene, ids: ReadonlySet<string>, dx: number, dy: number): Scene {
   const all = withContents(scene, ids)
-  const elements = scene.elements.map((e) => {
-    if (!all.has(e.id)) return e
-    let moved = translate(e, dx, dy)
-    if (isLinear(moved)) {
-      const keep = (b: Binding | null) => (b && all.has(b.id) ? b : null)
-      moved = { ...moved, start: keep(moved.start), end: keep(moved.end) }
-    }
-    return moved
-  })
+  const elements = scene.elements.map((e) => (all.has(e.id) ? translate(e, dx, dy) : e))
   return reattach({ ...scene, elements }, all)
 }
 
@@ -468,7 +505,6 @@ export function fit(el: Element, from: Box, to: Box): Element {
     const [x, y] = map([el.x, el.y])
     return { ...el, x, y, w: round(Math.max(1, el.w * sx)), h: round(Math.max(1, el.h * sy)) }
   }
-  if (isLinear(el)) return { ...el, points: [map(el.points[0]), map(el.points[1])] }
   return { ...el, points: el.points.map(map) }
 }
 
@@ -781,6 +817,7 @@ export function distribute(scene: Scene, units: readonly (readonly string[])[], 
 export const LIMITS = {
   elements: 5000,
   penPoints: 5000,
+  linePoints: 500,
   text: 10000,
   coordinate: 1e6,
   size: 1e6,
@@ -877,8 +914,8 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
       return { ...base, ...box(o), type: 'icon', icon: o.icon }
     case 'line':
     case 'arrow': {
-      const pts = Array.isArray(o.points) ? o.points.map(point) : []
-      if (pts.length < 2 || !pts[0] || !pts[pts.length - 1]) return null
+      const pts = Array.isArray(o.points) ? o.points.slice(0, LIMITS.linePoints).map(point).filter((p): p is Pt => p !== null) : []
+      if (pts.length < 2) return null
       const bind = (b: unknown): Binding | null => {
         const bo = obj(b)
         if (!bo || typeof bo.id !== 'string' || !ID.test(bo.id)) return null
@@ -886,10 +923,14 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
         const unit = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
         return at && at.length === 2 && unit(at[0]) && unit(at[1]) ? { id: bo.id, at: [at[0] as number, at[1] as number] } : { id: bo.id }
       }
+      const lo = obj(o.label)
+      const label: LabelPlace | null = lo ? { at: num(lo.at, 0, 1, 0.5), off: point(lo.off) ?? [0, 0] } : null
       return {
         ...base, ...textStyle(o), type: o.type,
-        points: [pts[0], pts[pts.length - 1]!],
-        elbow: o.elbow === true,
+        ...(label ? { label } : {}),
+        points: pts,
+        // Files from before curves knew only straight and right-angled lines.
+        path: oneOf(o.path, LINE_PATHS, o.elbow === true ? 'elbow' : 'straight'),
         start: bind(o.start),
         end: bind(o.end),
         startHead: oneOf(o.startHead, HEADS, 'none'),

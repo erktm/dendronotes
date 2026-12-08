@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bindTargetAt, elementsIn, hitAll, hitTest, resizeBox } from './hit'
+import { bendAt, bindTargetAt, elementsIn, hitAll, hitTest, lineHandleAt, lineHandles, resizeBox } from './hit'
+import type { Pt } from './geometry'
 import { approxMeasure } from './render'
-import { type Element, type IconEl, type ShapeEl, add, bindBox, emptyScene } from './scene'
+import { type Element, type IconEl, type LinearEl, type ShapeEl, add, bindBox, emptyScene } from './scene'
 
 function shape(id: string, x: number, y: number, extra: Partial<ShapeEl> = {}): ShapeEl {
   return {
@@ -76,5 +77,38 @@ describe('resizing', () => {
     expect([r.x, r.y]).toEqual([0, 0])
     const e = resizeBox(b, 'e', [200, 0], true)
     expect(e).toEqual({ x: 0, y: -25, w: 200, h: 100 })
+  })
+})
+
+describe('handles of a line', () => {
+  const base = { stroke: 'ink', width: 2, dash: 'solid', seed: 1, text: '', font: 'sans', size: 20, align: 'center', start: null, end: null, startHead: 'none', endHead: 'arrow' } as const
+  const line = (path: LinearEl['path'], points: Pt[]): LinearEl => ({ ...base, id: 'l', type: 'arrow', path, points })
+
+  it('are the ends, the points and places for new ones', () => {
+    const l = line('straight', [[0, 0], [100, 0], [100, 100]])
+    const hs = lineHandles(l, scene(l), 30)
+    expect(hs.filter((h) => h.kind === 'end').map((h) => h.p)).toEqual([[0, 0], [100, 100]])
+    expect(hs.filter((h) => h.kind === 'point')).toEqual([{ kind: 'point', index: 1, p: [100, 0], implicit: false }])
+    expect(hs.filter((h) => h.kind === 'add').map((h) => [h.index, h.p])).toEqual([[1, [50, 0]], [2, [100, 50]]])
+    // Short pieces get no handle in the middle.
+    expect(lineHandles(l, scene(l), 200).some((h) => h.kind === 'add')).toBe(false)
+  })
+
+  it('show the bow of a curve, and the pieces of right angles', () => {
+    const c = line('curved', [[0, 0], [100, 0]])
+    expect(lineHandles(c, scene(c), 30).find((h) => h.kind === 'point')).toEqual({ kind: 'point', index: 1, p: [50, -20], implicit: true })
+    const e = line('elbow', [[0, 0], [200, 100]])
+    const segs = lineHandles(e, scene(e), 30).filter((h) => h.kind === 'segment')
+    expect(segs.map((h) => h.kind === 'segment' && h.level)).toEqual([true, false, true])
+  })
+
+  it('take hold where a line is dragged', () => {
+    const s = line('straight', [[0, 0], [100, 0]])
+    expect(bendAt(s, scene(s), [40, 3], 10)).toEqual({ kind: 'add', index: 1, p: [40, 3] })
+    const c = line('curved', [[0, 0], [100, 0]])
+    expect(bendAt(c, scene(c), [80, -5], 10)).toMatchObject({ kind: 'point', index: 1, implicit: true })
+    const e = line('elbow', [[0, 0], [200, 100]])
+    expect(bendAt(e, scene(e), [100, 60], 10)).toMatchObject({ kind: 'segment', index: 1, level: false })
+    expect(lineHandleAt(lineHandles(s, scene(s), 30), [98, 2], 10)).toMatchObject({ kind: 'end', which: 1 })
   })
 })

@@ -4,6 +4,7 @@
 
 import type { Pt } from './geometry'
 import { round } from './geometry'
+import { cubicAt, curvePieces } from './path'
 
 /** A small, seeded random number generator (mulberry32), giving 0 … 1. */
 export function random(seed: number): () => number {
@@ -137,6 +138,24 @@ export function sketchBumps(bumps: readonly Bump[], seed: number, amount = 2): s
       }
       d += smooth(pts)
     }
+  }
+  return d
+}
+
+/**
+ * A sketchy curve through points, drawn twice: each pass runs through the
+ * points and the middles of the pieces between, each a little off, as a
+ * smooth curve again. The ends stay where they are (an arrowhead sits there).
+ */
+export function sketchCurve(points: readonly Pt[], seed: number, amount = 2): string {
+  const rnd = random(seed)
+  const through: Pt[] = [points[0]!]
+  for (const piece of curvePieces(points)) through.push(cubicAt(piece, 0.5), piece[3])
+  let d = ''
+  for (let pass = 0; pass < 2; pass++) {
+    const k = (pass === 0 ? 1 : 0.8) * amount
+    const off = (v: number) => v + (rnd() * 2 - 1) * k
+    d += smooth(through.map((p, i): Pt => (i === 0 || i === through.length - 1 ? p : [off(p[0]), off(p[1])])))
   }
   return d
 }

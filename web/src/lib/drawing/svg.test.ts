@@ -17,11 +17,11 @@ function sample(sketchy: boolean): Scene {
     { ...common, ...type, id: 'pond', type: 'ellipse', x: 320, y: 0, w: 140, h: 90, stroke: 'blue', fill: 'none', rounded: false, flip: false, text: 'Pond', dash: 'dashed' },
     { ...common, ...type, id: 'gate', type: 'diamond', x: 160, y: 200, w: 120, h: 80, stroke: 'ink', fill: 'yellow', rounded: false, flip: false, text: '' },
     {
-      ...common, ...type, id: 'walk', type: 'arrow', points: [[0, 0], [1, 1]], elbow: false, start: { id: 'beds' }, end: { id: 'pond' },
+      ...common, ...type, id: 'walk', type: 'arrow', points: [[0, 0], [1, 1]], path: 'straight', start: { id: 'beds' }, end: { id: 'pond' },
       startHead: 'dot', endHead: 'triangle', stroke: 'ink', text: 'path',
     },
     {
-      ...common, ...type, id: 'hose', type: 'line', points: [[0, 0], [1, 1]], elbow: true, start: { id: 'gate' }, end: { id: 'pond' },
+      ...common, ...type, id: 'hose', type: 'line', points: [[0, 0], [1, 1]], path: 'elbow', start: { id: 'gate' }, end: { id: 'pond' },
       startHead: 'none', endHead: 'arrow', stroke: 'red', dash: 'dotted', text: '',
     },
     { ...common, ...type, id: 'note', type: 'text', x: 0, y: 320, w: 120, h: 50, stroke: 'violet', text: 'Plant in\nMay', align: 'left', font: 'serif' },
@@ -38,8 +38,21 @@ function sample(sketchy: boolean): Scene {
     { ...common, ...type, id: 'sun', type: 'star', x: 160, y: 640, w: 120, h: 115, stroke: 'orange', fill: 'orange', rounded: false, flip: false, text: '' },
     { ...common, ...type, id: 'sky', type: 'cloud', x: 340, y: 640, w: 180, h: 110, stroke: 'ink', fill: 'none', rounded: false, flip: false, text: 'Weather' },
     {
-      ...common, ...type, id: 'rain', type: 'arrow', points: [[0, 0], [1, 1]], elbow: false, start: { id: 'sky' }, end: { id: 'tank' },
+      ...common, ...type, id: 'rain', type: 'arrow', points: [[0, 0], [1, 1]], path: 'curved', start: { id: 'sky' }, end: { id: 'tank' },
       startHead: 'none', endHead: 'arrow', stroke: 'blue', text: '',
+    },
+    // A curve through a point of its own, a line with a corner set, right angles with theirs.
+    {
+      ...common, ...type, id: 'vine', type: 'arrow', points: [[0, 0], [300, 610], [1, 1]], path: 'curved', start: { id: 'seed' }, end: { id: 'path' },
+      startHead: 'none', endHead: 'arrow', stroke: 'green', text: 'grows', label: { at: 0.3, off: [0, -24] },
+    },
+    {
+      ...common, ...type, id: 'fence', type: 'line', points: [[600, 300], [700, 260], [760, 330]], path: 'straight', start: null, end: null,
+      startHead: 'none', endHead: 'none', stroke: 'ink', text: '',
+    },
+    {
+      ...common, ...type, id: 'pipe', type: 'arrow', points: [[0, 0], [340, 384], [1, 1]], path: 'elbow', start: { id: 'db' }, end: { id: 'hive' },
+      startHead: 'none', endHead: 'arrow', stroke: 'teal', text: '',
     },
     // A frame with a group in it, one of them locked.
     { ...common, ...type, id: 'vlan', type: 'frame', x: 600, y: 0, w: 320, h: 200, stroke: 'blue', fill: 'blue', rounded: true, text: 'VLAN 20', align: 'left', dash: 'dashed', size: 14 },

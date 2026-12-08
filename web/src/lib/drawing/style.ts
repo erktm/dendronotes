@@ -3,7 +3,7 @@
 
 import type { Color, Fill } from './colors'
 import { type Measure, textBox } from './render'
-import { type Align, type Dash, type Element, type FontFamily, FLIPPABLE, type Head, hasText, isLinear, isShape } from './scene'
+import { type Align, type Dash, type Element, type FontFamily, FLIPPABLE, type Head, hasText, isLinear, isShape, type LinePath } from './scene'
 
 export interface Style {
   stroke: Color
@@ -15,7 +15,7 @@ export interface Style {
   align: Align
   startHead: Head
   endHead: Head
-  elbow: boolean
+  path: LinePath
   rounded: boolean
   flip: boolean
 }
@@ -30,7 +30,7 @@ export const DEFAULT_STYLE: Style = {
   align: 'center',
   startHead: 'none',
   endHead: 'arrow',
-  elbow: false,
+  path: 'straight',
   rounded: true,
   flip: false,
 }
@@ -49,7 +49,7 @@ export function keysOf(el: Element): StyleKey[] {
   if (isShape(el) || isLinear(el) || frame) keys.push('dash')
   if (hasText(el)) keys.push('font', 'size')
   if (isShape(el) || el.type === 'text' || frame) keys.push('align')
-  if (isLinear(el)) keys.push('startHead', 'endHead', 'elbow')
+  if (isLinear(el)) keys.push('startHead', 'endHead', 'path')
   return keys
 }
 

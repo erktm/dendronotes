@@ -30,8 +30,10 @@ import {
   isShape,
   outlineOf,
   route,
+  trace,
 } from './scene'
-import { sketchArc, sketchBumps, sketchEllipse, sketchLines, sketchRoundRect, smooth } from './sketch'
+import { aimFrom, along, curveTrace } from './path'
+import { sketchArc, sketchBumps, sketchCurve, sketchEllipse, sketchLines, sketchRoundRect, smooth } from './sketch'
 import { builtinIcon } from './icons'
 
 export interface TextLine {
@@ -201,19 +203,11 @@ export function frameTitle(el: FrameEl, measure: Measure): { lines: string[]; bo
   return { lines, box: { x, y: area.y, w, h: lines.length * el.size * LINE_HEIGHT } }
 }
 
-/** The middle of a line by length. */
-export function midpoint(points: readonly Pt[]): Pt {
-  let total = 0
-  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1])
-  let half = total / 2
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!
-    const b = points[i]!
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (half <= len && len > 0) return [a[0] + ((b[0] - a[0]) * half) / len, a[1] + ((b[1] - a[1]) * half) / len]
-    half -= len
-  }
-  return points[0] ?? [0, 0]
+/** Where the middle of a line's label sits: its place along the line, moved off it. */
+export function labelCenter(el: LinearEl, scene: Scene): Pt {
+  const [x, y] = along(trace(el, scene), el.label?.at ?? 0.5)
+  const off = el.label?.off ?? [0, 0]
+  return [x + off[0], y + off[1]]
 }
 
 /** The box of a line's label (for hits and the knock-out behind it). */
@@ -222,7 +216,7 @@ export function lineLabelBox(el: LinearEl, scene: Scene, measure: Measure): Box 
   const lines = el.text.split('\n')
   const w = Math.max(...lines.map((l) => measure(l, el.font, el.size)))
   const h = lines.length * el.size * LINE_HEIGHT
-  const [mx, my] = midpoint(route(el, scene))
+  const [mx, my] = labelCenter(el, scene)
   return { x: mx - w / 2 - 4, y: my - h / 2 - 2, w: w + 8, h: h + 4 }
 }
 
@@ -239,13 +233,15 @@ function strokeAttrs(color: Color, width: number, dash: Dash): Record<string, st
   return a
 }
 
+const headLength = (width: number) => 8 + width * 3
+
 function headPrims(head: Head, tip: Pt, from: Pt, color: Color, width: number): Prim[] {
   if (head === 'none') return []
   const angle = Math.atan2(tip[1] - from[1], tip[0] - from[0])
   if (head === 'dot') {
     return [{ tag: 'circle', attrs: { class: solidClass(color), cx: f(tip[0]), cy: f(tip[1]), r: f(2.5 + width) } }]
   }
-  const len = 8 + width * 3
+  const len = headLength(width)
   const spread = head === 'triangle' ? 0.42 : 0.5
   const side = (s: number): Pt => [tip[0] - Math.cos(angle + s * spread) * len, tip[1] - Math.sin(angle + s * spread) * len]
   const [l, r] = [side(1), side(-1)]
@@ -348,13 +344,19 @@ function shapePrims(el: ShapeEl, sketchy: boolean, measure: Measure): Prim[] {
 
 function linearPrims(el: LinearEl, scene: Scene, sketchy: boolean, measure: Measure): Prim[] {
   const pts = route(el, scene)
-  const d = sketchy ? sketchLines(pts, el.seed, false, 1.5) : polyline(pts)
+  const curved = el.path === 'curved'
+  const d = curved ? (sketchy ? sketchCurve(pts, el.seed, 1.5) : smooth(pts)) : sketchy ? sketchLines(pts, el.seed, false, 1.5) : polyline(pts)
   const out: Prim[] = [
     { tag: 'path', attrs: { ...strokeAttrs(el.stroke, el.width, el.dash), fill: 'none', 'stroke-linejoin': 'round', 'stroke-linecap': 'round', d } },
   ]
   if (pts.length >= 2) {
-    out.push(...headPrims(el.startHead, pts[0]!, pts[1]!, el.stroke, el.width))
-    out.push(...headPrims(el.endHead, pts[pts.length - 1]!, pts[pts.length - 2]!, el.stroke, el.width))
+    // A head points the way the line ends: on a curve, along its last stretch
+    // as long as the head.
+    const course = curved ? curveTrace(pts) : pts
+    const reach = curved ? headLength(el.width) : 1e-6
+    const back = [...course].reverse()
+    out.push(...headPrims(el.startHead, course[0]!, aimFrom(course, reach), el.stroke, el.width))
+    out.push(...headPrims(el.endHead, back[0]!, aimFrom(back, reach), el.stroke, el.width))
   }
   const box = lineLabelBox(el, scene, measure)
   if (box) {

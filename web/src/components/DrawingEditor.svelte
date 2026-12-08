@@ -20,9 +20,25 @@
   import { DrawingDoc } from '../lib/drawing/doc.svelte'
   import { SceneLayer, measureText } from '../lib/drawing/dom'
   import { newFrame, newIcon, newImage, newLine, newPen, newShape, newText } from '../lib/drawing/create'
-  import { type Box, type Pt, boxFrom, center, dist, grow, simplify, snap } from '../lib/drawing/geometry'
-  import { ALL_HANDLES, CORNERS, type Handle, bindTargetAt, elementsIn, handlePoint, hitAll, hitTest, resizeBox, shapeAt } from '../lib/drawing/hit'
-  import { LINE_HEIGHT, frameTitleArea, labelArea, midpoint, textBox } from '../lib/drawing/render'
+  import { type Box, type Pt, boxFrom, center, dist, grow, inBox, round, simplify, snap } from '../lib/drawing/geometry'
+  import {
+    ALL_HANDLES,
+    CORNERS,
+    type Handle,
+    type LineHandle,
+    bendAt,
+    bindTargetAt,
+    elementsIn,
+    handlePoint,
+    hitAll,
+    hitTest,
+    lineHandleAt,
+    lineHandles,
+    resizeBox,
+    shapeAt,
+  } from '../lib/drawing/hit'
+  import { follow, isLevel, moveSegment, nearestAlong } from '../lib/drawing/path'
+  import { LINE_HEIGHT, frameTitleArea, labelArea, labelCenter, lineLabelBox, textBox } from '../lib/drawing/render'
   import {
     type AlignTo,
     type LinearEl,
@@ -31,11 +47,13 @@
     type ShapeType,
     add,
     align,
+    anchorOf,
     bindingAt,
     bounds,
     copies,
     distribute,
     enclose,
+    endPoint,
     find,
     fit,
     group,
@@ -54,6 +72,7 @@
     replace,
     route,
     sceneBounds,
+    trace,
     setLocked,
     settle,
     ungroup,
@@ -92,6 +111,8 @@
   const GRID = 20
   /** Handle size on screen. */
   const HANDLE = 10
+  /** Pieces of a line shorter than this on screen get no handle in their middle. */
+  const MIN_PIECE = 3 * HANDLE
   const s = strings.drawing
   const measure = measureText()
   // svelte-ignore state_referenced_locally
@@ -113,6 +134,10 @@
   let zoom = $state(1)
   let marquee = $state.raw<Box | null>(null)
   let bindHint = $state<string | null>(null)
+  /** Where the pointer is with the line tools, before a line is drawn (to show where it would dock). */
+  let hover = $state.raw<Pt | null>(null)
+  /** The line whose ends are being placed: where they dock shows. */
+  let dockLine = $state<string | null>(null)
   /** The frame a drag would drop the moved elements into. */
   let frameHint = $state<string | null>(null)
   /** The group entered with a double-click: clicks pick what lies in it, one level deeper. */
@@ -277,8 +302,8 @@
     if (isShapeType(tool)) return new Set(keysOf(newShape(tool, { x: 0, y: 0, w: 0, h: 0 }, style)))
     if (tool === 'frame') return new Set(keysOf(newFrame({ x: 0, y: 0, w: 0, h: 0 }, style)))
     const probe: Record<string, StyleKey[]> = {
-      line: ['stroke', 'width', 'dash', 'elbow', 'font', 'size'],
-      arrow: ['stroke', 'width', 'dash', 'startHead', 'endHead', 'elbow', 'font', 'size'],
+      line: ['stroke', 'width', 'dash', 'path', 'font', 'size'],
+      arrow: ['stroke', 'width', 'dash', 'startHead', 'endHead', 'path', 'font', 'size'],
       pen: ['stroke', 'width'],
       text: ['stroke', 'font', 'size', 'align'],
     }
@@ -438,6 +463,9 @@
     | { kind: 'move'; start: Pt; before: Scene; base: Scene; ids: ReadonlySet<string>; box: Box; moved: boolean; next?: string[] }
     | { kind: 'resize'; handle: Handle; frame: Box; before: Scene; ids: ReadonlySet<string> }
     | { kind: 'end'; which: 0 | 1; el: LinearEl; before: Scene }
+    | { kind: 'point'; el: LinearEl; index: number; start: Pt; before: Scene; moved: boolean; next?: string[] }
+    | { kind: 'segment'; el: LinearEl; route: Pt[]; index: number; start: Pt; before: Scene; moved: boolean; next?: string[] }
+    | { kind: 'label'; el: LinearEl; center: Pt; start: Pt; before: Scene; moved: boolean; next?: string[] }
     | { kind: 'shape'; type: ShapeType | 'frame'; id: string; start: Pt; before: Scene }
     | { kind: 'line'; el: LinearEl; before: Scene; exclude: ReadonlySet<string> }
     | { kind: 'pen'; points: Pt[]; id: string; before: Scene }
@@ -454,6 +482,7 @@
     gesture = null
     marquee = null
     bindHint = null
+    dockLine = null
     frameHint = null
     panning = false
   }
@@ -474,6 +503,7 @@
     if (editing) finishText()
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     svg?.setPointerCapture(e.pointerId)
+    hover = null
     if (pointers.size === 2) {
       cancelGesture()
       startPinch()
@@ -522,6 +552,7 @@
         const el = newLine(tool, start, start, style, target ? bindingAt(target, p) : null, null)
         doc.preview(add(before, el))
         gesture = { kind: 'line', el, before, exclude: new Set(target ? [target.id] : []) }
+        dockLine = el.id
         return
       }
       case 'pen': {
@@ -554,14 +585,8 @@
       }
     }
     if (mayEdit && single && isLinear(single)) {
-      const pts = route(single, before)
-      for (const which of [0, 1] as const) {
-        const end = which === 0 ? pts[0]! : pts[pts.length - 1]!
-        if (dist(p, end) <= reach) {
-          gesture = { kind: 'end', which, el: single, before }
-          return
-        }
-      }
+      const h = lineHandleAt(lineHandles(single, before, MIN_PIECE / zoom), p, reach)
+      if (h) return grabLine(single, h, before, p)
     }
     const under = hitAll(before, p, 6 / zoom, measure)
     // The selection keeps the pointer, even below others; clicking it again
@@ -599,6 +624,16 @@
     } else if (!picked.every((id) => selected.has(id))) {
       selected = new Set(picked)
     }
+    if (mayEdit && !e.shiftKey && !e.altKey && isLinear(hit) && selected.size === 1 && selected.has(hit.id)) {
+      // A line's label moves on its own, along the line and off it.
+      const label = lineLabelBox(hit, before, measure)
+      if (label && inBox(p, label)) {
+        gesture = { kind: 'label', el: hit, center: labelCenter(hit, before), start: p, before, moved: false, next }
+        return
+      }
+      // A line held by an element bends where it is dragged; its ends stay where they are.
+      if (hit.start || hit.end) return grabLine(hit, bendAt(hit, before, p, reach), before, p, next)
+    }
     let ids = selected
     let base = before
     // Alt-drag moves a copy (with what lies in its frames).
@@ -612,10 +647,38 @@
     gesture = { kind: 'move', start: p, before, base, ids, box, moved: false, next }
   }
 
+  /** Takes hold of a line at one of its handles. */
+  function grabLine(el: LinearEl, h: LineHandle, before: Scene, p: Pt, next?: string[]) {
+    if (h.kind === 'end') {
+      gesture = { kind: 'end', which: h.which, el, before }
+      dockLine = el.id
+      return
+    }
+    const r = route(el, before)
+    if (h.kind === 'segment') {
+      gesture = { kind: 'segment', el, route: r, index: h.index, start: p, before, moved: false, next }
+      return
+    }
+    // A curve's bow becomes a point of its own; a new point goes in where it is taken.
+    const points = h.kind === 'add' ? [...r.slice(0, h.index), [round(h.p[0]), round(h.p[1])] as Pt, ...r.slice(h.index)] : [...r]
+    gesture = { kind: 'point', el: { ...el, points }, index: h.index, start: p, before, moved: false, next }
+  }
+
+  /** Where a point of a line lies level with: the points beside it, a bound end by its element. */
+  function levelWith(el: LinearEl, i: number, scene: Scene): Pt | undefined {
+    const bind = i === 0 ? el.start : i === el.points.length - 1 ? el.end : null
+    const target = bind && !bind.at ? find(scene, bind.id) : undefined
+    return target && isBox(target) ? anchorOf(target) : el.points[i]
+  }
+
   function moveEvent(e: PointerEvent) {
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.clientX, e.clientY])
     const g = gesture
-    if (!g) return
+    if (!g) {
+      // Touch has no pointer to follow.
+      hover = (tool === 'line' || tool === 'arrow') && mayEdit && e.pointerType !== 'touch' ? toScene(e.clientX, e.clientY) : null
+      return
+    }
     if (g.kind === 'pinch') {
       if (pointers.size < 2) return
       const [a, b] = [...pointers.values()]
@@ -653,12 +716,59 @@
       case 'end': {
         const target = bindTargetAt(g.before, p, 10 / zoom, new Set([g.el.id]))
         const pt = snapPt(p)
-        const pts: [Pt, Pt] = g.which === 0 ? [pt, g.el.points[1]] : [g.el.points[0], pt]
+        const points = [...g.el.points]
+        const i = g.which === 0 ? 0 : points.length - 1
+        points[i] = pt
+        if (g.el.path === 'elbow' && points.length > 2) {
+          // The corner beside the end moves along, so the piece between stays level.
+          const j = g.which === 0 ? 1 : points.length - 2
+          points[j] = follow(g.el.points[i]!, g.el.points[j]!, pt)
+        }
         // Dropped on an element, the end sticks to the spot it is on (near the middle: to the side facing the other end).
         const bind = target ? bindingAt(target, p) : null
-        const next = g.which === 0 ? { ...g.el, points: pts, start: bind } : { ...g.el, points: pts, end: bind }
+        const next = g.which === 0 ? { ...g.el, points, start: bind } : { ...g.el, points, end: bind }
         doc.preview(replace(g.before, next))
         bindHint = target?.id ?? null
+        return
+      }
+      case 'point': {
+        if (!g.moved && dist(p, g.start) * zoom < 3) return
+        g.moved = true
+        const at = g.el.points[g.index]!
+        let q: Pt = [at[0] + p[0] - g.start[0], at[1] + p[1] - g.start[1]]
+        if (grid) q = snapPt(q)
+        else {
+          // Close to level with a point beside it, it is level.
+          const tol = 6 / zoom
+          for (const n of [levelWith(g.el, g.index - 1, g.before), levelWith(g.el, g.index + 1, g.before)]) {
+            if (n && Math.abs(q[0] - n[0]) <= tol) q = [n[0], q[1]]
+            if (n && Math.abs(q[1] - n[1]) <= tol) q = [q[0], n[1]]
+          }
+        }
+        const points = [...g.el.points]
+        points[g.index] = [round(q[0]), round(q[1])]
+        doc.preview(replace(g.before, { ...g.el, points }))
+        return
+      }
+      case 'segment': {
+        if (!g.moved && dist(p, g.start) * zoom < 3) return
+        g.moved = true
+        const a = g.route[g.index]!
+        const axis = isLevel(a, g.route[g.index + 1]!) ? 1 : 0
+        let delta = p[axis] - g.start[axis]
+        if (grid) delta = snap(a[axis] + delta, GRID) - a[axis]
+        doc.preview(replace(g.before, { ...g.el, points: moveSegment(g.route, g.index, delta) }))
+        return
+      }
+      case 'label': {
+        if (!g.moved && dist(p, g.start) * zoom < 3) return
+        g.moved = true
+        const q: Pt = [g.center[0] + p[0] - g.start[0], g.center[1] + p[1] - g.start[1]]
+        // It keeps its place along the line and its distance from it; close to the line, it sits on it.
+        const { at, point } = nearestAlong(trace(g.el, g.before), q)
+        let off: Pt = [round(q[0] - point[0]), round(q[1] - point[1])]
+        if (Math.hypot(off[0], off[1]) * zoom < 8) off = [0, 0]
+        doc.preview(replace(g.before, { ...g.el, label: { at: Math.round(at * 1000) / 1000, off } }))
         return
       }
       case 'shape': {
@@ -676,12 +786,12 @@
         let end = snapPt(p)
         if (e.shiftKey && !target) {
           // Steps of 15 degrees.
-          const [a] = g.el.points
+          const a = g.el.points[0]!
           const angle = Math.round(Math.atan2(end[1] - a[1], end[0] - a[0]) / (Math.PI / 12)) * (Math.PI / 12)
           const len = dist(a, end)
           end = [a[0] + Math.cos(angle) * len, a[1] + Math.sin(angle) * len]
         }
-        g.el = { ...g.el, points: [g.el.points[0], end], end: target ? bindingAt(target, p) : null }
+        g.el = { ...g.el, points: [g.el.points[0]!, end], end: target ? bindingAt(target, p) : null }
         doc.preview(add(g.before, g.el))
         bindHint = target?.id ?? null
         return
@@ -751,18 +861,20 @@
     gesture = null
     marquee = null
     bindHint = null
+    dockLine = null
     frameHint = null
     panning = false
     switch (g.kind) {
       case 'move':
         // Dropped into a frame, they join it; dragged out, they leave it.
         if (g.moved) doc.commit(settle(scene, g.ids), g.before)
-        else if (g.next) {
-          // Wait a moment: a double-click edits the text instead.
-          const next = g.next
-          clearTimeout(cycleTimer)
-          cycleTimer = setTimeout(() => (selected = new Set(next)), 250)
-        }
+        else if (g.next) selectLater(g.next)
+        return
+      case 'point':
+      case 'segment':
+      case 'label':
+        if (g.moved) doc.commit(settle(scene, [g.el.id]), g.before)
+        else if (g.next) selectLater(g.next)
         return
       case 'resize': {
         const one = g.ids.size === 1 ? find(scene, [...g.ids][0]!) : undefined
@@ -793,8 +905,7 @@
         return
       }
       case 'line': {
-        const [a, b] = g.el.points
-        if (dist(a, b) * zoom < 6 && !g.el.end) {
+        if (dist(g.el.points[0]!, g.el.points[1]!) * zoom < 6 && !g.el.end) {
           doc.preview(g.before)
           return
         }
@@ -815,10 +926,28 @@
   /** Selecting the element underneath waits for a possible double-click. */
   let cycleTimer: ReturnType<typeof setTimeout> | undefined
 
+  /** Selects the element underneath after a moment: a double-click edits the text instead. */
+  function selectLater(next: string[]) {
+    clearTimeout(cycleTimer)
+    cycleTimer = setTimeout(() => (selected = new Set(next)), 250)
+  }
+
   function dblclick(e: MouseEvent) {
     clearTimeout(cycleTimer)
     if (!mayEdit || tool !== 'select') return
     const p = toScene(e.clientX, e.clientY)
+    // On a line: a point goes, right angles find their own way again.
+    if (single && isLinear(single)) {
+      const h = lineHandleAt(lineHandles(single, scene, MIN_PIECE / zoom), p, HANDLE / zoom)
+      if (h?.kind === 'point' && !h.implicit) {
+        doc.commit(replace(scene, { ...single, points: single.points.filter((_, i) => i !== h.index) }))
+        return
+      }
+      if (h?.kind === 'segment' && single.points.length > 2) {
+        doc.commit(replace(scene, { ...single, points: [single.points[0]!, single.points[single.points.length - 1]!] }))
+        return
+      }
+    }
     // Inside an empty shape too: its label.
     const hit = hitTest(scene, p, 6 / zoom, measure) ?? shapeAt(scene, p)
     // Into a group: what lies in it is picked, one level deeper.
@@ -953,7 +1082,7 @@
       x = area.x + area.w / 2 - w / 2
       y = area.y + area.h / 2 - (lines * lh) / 2
     } else {
-      const [mx, my] = midpoint(route(el, scene))
+      const [mx, my] = labelCenter(el, scene)
       w = Math.max(widest + el.size, 80)
       x = mx - w / 2
       y = my - (lines * lh) / 2
@@ -1150,10 +1279,32 @@
   // --- Overlay geometry ---------------------------------------------------
 
   const hs = $derived(HANDLE / zoom)
+  /** The element a line would dock to at the pointer, and how. */
+  const hoverDock = $derived.by(() => {
+    if (!hover || (tool !== 'line' && tool !== 'arrow')) return null
+    const target = bindTargetAt(scene, hover, 10 / zoom, new Set())
+    return target ? { target, binding: bindingAt(target, hover) } : null
+  })
   const hintBox = $derived.by(() => {
-    const id = bindHint ?? frameHint
+    const id = bindHint ?? frameHint ?? hoverDock?.target.id
     const el = id ? find(scene, id) : undefined
     return el && isBox(el) ? grow(bounds(el, scene), 4) : null
+  })
+  /**
+   * Where line ends dock: at the pointer before a line is drawn (in the
+   * middle, the end goes round to face the other end), and the bound ends of
+   * the line being placed.
+   */
+  const docks = $derived.by((): { p: Pt; middle: boolean }[] => {
+    if (hoverDock) {
+      const { target, binding } = hoverDock
+      if (!binding.at) return [{ p: anchorOf(target), middle: true }]
+      return [{ p: endPoint(target, anchorOf(target), style.path === 'elbow', binding.at), middle: false }]
+    }
+    const el = dockLine ? find(scene, dockLine) : undefined
+    if (!el || !isLinear(el)) return []
+    const r = route(el, scene)
+    return [...(el.start ? [r[0]!] : []), ...(el.end ? [r[r.length - 1]!] : [])].map((p) => ({ p, middle: false }))
   })
   /** Each group or element of a selection of several; the members of a single group. */
   const outlines = $derived(
@@ -1170,11 +1321,9 @@
     return b ? grow(b, 8) : null
   })
   const frameBox = $derived(selBox ? grow(selBox, single && isLinear(single) ? 0 : 3 / zoom) : null)
-  const lineEnds = $derived.by((): Pt[] => {
-    if (!mayEdit || !single || !isLinear(single)) return []
-    const pts = route(single, scene)
-    return [pts[0]!, pts[pts.length - 1]!]
-  })
+  const lineHandleList = $derived(mayEdit && single && isLinear(single) && !editing ? lineHandles(single, scene, MIN_PIECE / zoom) : [])
+  /** The label of the selected line, which can be moved. */
+  const lineLabel = $derived(mayEdit && single && isLinear(single) && !editing ? lineLabelBox(single, scene, measure) : null)
 
   const tools: { id: Tool; icon: IconName; label: string }[] = [
     { id: 'select', icon: 'pointer', label: s.tool.select },
@@ -1380,6 +1529,7 @@
             pointers.delete(e.pointerId)
             cancelGesture()
           }}
+          onpointerleave={() => (hover = null)}
           ondblclick={dblclick}
           oncontextmenu={openMenu}
         >
@@ -1402,8 +1552,19 @@
                   <rect class="handle h-{h}" x={hp[0] - hs / 2} y={hp[1] - hs / 2} width={hs} height={hs} rx={2 / zoom} vector-effect="non-scaling-stroke" />
                 {/each}
               {/if}
-              {#each lineEnds as pt, i (i)}
-                <circle class="handle" cx={pt[0]} cy={pt[1]} r={hs / 2} vector-effect="non-scaling-stroke" />
+              {#if lineLabel}
+                <rect class="label" x={lineLabel.x} y={lineLabel.y} width={lineLabel.w} height={lineLabel.h} rx={4} vector-effect="non-scaling-stroke" />
+              {/if}
+              {#each lineHandleList as h, i (i)}
+                {#if h.kind === 'segment'}
+                  {@const [w, ht] = h.level ? [hs * 1.6, hs * 0.7] : [hs * 0.7, hs * 1.6]}
+                  <rect class="handle segment" class:level={h.level} x={h.p[0] - w / 2} y={h.p[1] - ht / 2} width={w} height={ht} rx={hs * 0.35} vector-effect="non-scaling-stroke" />
+                {:else}
+                  <circle class="handle {h.kind}" cx={h.p[0]} cy={h.p[1]} r={h.kind === 'add' ? hs / 3 : hs / 2} vector-effect="non-scaling-stroke" />
+                {/if}
+              {/each}
+              {#each docks as d, i (i)}
+                <circle class="dock" class:middle={d.middle} cx={d.p[0]} cy={d.p[1]} r={(d.middle ? 7 : 4.5) / zoom} vector-effect="non-scaling-stroke" />
               {/each}
               {#if marquee}
                 <rect class="marquee" x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} vector-effect="non-scaling-stroke" />
@@ -1731,7 +1892,42 @@
   .h-w {
     cursor: ew-resize;
   }
+  .overlay .label {
+    fill: transparent;
+    stroke-dasharray: 3 3;
+    stroke-opacity: 0.7;
+    cursor: move;
+  }
+  .overlay .handle.end,
+  .overlay .handle.point {
+    cursor: move;
+  }
+  .overlay .handle.point,
+  .overlay .handle.segment {
+    fill: var(--accent);
+    stroke: var(--bg);
+  }
+  .overlay .handle.add {
+    stroke-opacity: 0.8;
+    cursor: copy;
+  }
+  .overlay .handle.segment {
+    cursor: ew-resize;
+  }
+  .overlay .handle.segment.level {
+    cursor: ns-resize;
+  }
   .overlay .hint {
+    stroke: var(--accent-2);
+    stroke-width: 2;
+  }
+  .overlay .dock {
+    fill: var(--accent-2);
+    stroke: var(--bg);
+    stroke-width: 1.5;
+  }
+  .overlay .dock.middle {
+    fill: none;
     stroke: var(--accent-2);
     stroke-width: 2;
   }

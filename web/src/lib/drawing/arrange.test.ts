@@ -42,7 +42,7 @@ function frame(id: string, x: number, y: number, w: number, h: number, extra: Pa
 
 function arrow(id: string, from: string | null, to: string | null): LinearEl {
   return {
-    id, type: 'arrow', points: [[0, 0], [10, 10]], elbow: false, start: from ? { id: from } : null, end: to ? { id: to } : null,
+    id, type: 'arrow', points: [[0, 0], [10, 10]], path: 'straight', start: from ? { id: from } : null, end: to ? { id: to } : null,
     startHead: 'none', endHead: 'arrow', stroke: 'ink', width: 2, dash: 'solid', seed: 2, text: '', font: 'sans', size: 20, align: 'center',
   }
 }
@@ -88,7 +88,7 @@ describe('aligning', () => {
     const l = find(out, 'l') as LinearEl
     expect(l.start?.id).toBe('a')
     expect(l.end?.id).toBe('b')
-    expect(l.points[1][1]).toBe(30)
+    expect(l.points[1]![1]).toBe(30)
   })
 
   it('needs two units', () => {

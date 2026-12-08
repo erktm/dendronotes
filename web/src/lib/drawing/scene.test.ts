@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import { keysOf } from './style'
-import { BIND_GAP, type IconEl, type ImageEl, type LinearEl, SHAPE_TYPES, type Scene, type ShapeEl, add, bindBox, bindingAt, copies, emptyScene, find, move, outlineOf, remove, reorder, route, sanitizeScene } from './scene'
-import { insideOutline, outlineDist } from './geometry'
+import {
+  BIND_GAP,
+  type IconEl,
+  type ImageEl,
+  LIMITS,
+  type LinePath,
+  type LinearEl,
+  SHAPE_TYPES,
+  type Scene,
+  type ShapeEl,
+  add,
+  bindBox,
+  bindingAt,
+  bounds,
+  copies,
+  emptyScene,
+  find,
+  fit,
+  move,
+  outlineOf,
+  remove,
+  reorder,
+  replace,
+  route,
+  sanitizeScene,
+  trace,
+} from './scene'
+import { type Pt, insideOutline, outlineDist } from './geometry'
 import { random, sketchEllipse, sketchLines } from './sketch'
 import { builtinIcon, iconBounds, pathPoints } from './icons'
 
@@ -9,9 +35,9 @@ function rect(id: string, x: number, y: number, w = 100, h = 60): ShapeEl {
   return { id, type: 'rect', x, y, w, h, stroke: 'ink', fill: 'none', width: 2, dash: 'solid', seed: 1, rounded: false, flip: false, text: '', font: 'sans', size: 20, align: 'center' }
 }
 
-function arrow(id: string, from: string | null, to: string | null, elbow = false): LinearEl {
+function arrow(id: string, from: string | null, to: string | null, path: LinePath = 'straight', through: Pt[] = []): LinearEl {
   return {
-    id, type: 'arrow', points: [[0, 0], [10, 10]], elbow, start: from ? { id: from } : null, end: to ? { id: to } : null,
+    id, type: 'arrow', points: [[0, 0], ...through, [10, 10]], path, start: from ? { id: from } : null, end: to ? { id: to } : null,
     startHead: 'none', endHead: 'arrow', stroke: 'ink', width: 2, dash: 'solid', seed: 2, text: '', font: 'sans', size: 20, align: 'center',
   }
 }
@@ -20,12 +46,17 @@ const scene = (...els: Parameters<typeof add>[1][]): Scene => add(emptyScene(), 
 // Ends keep the gap along the line, which is a little less across the outline.
 const near = (d: number) => d > BIND_GAP / 2 && d <= BIND_GAP + 0.01
 const line = (s: Scene, id: string) => find(s, id) as LinearEl
+const ends = (s: Scene, id: string): [Pt, Pt] => {
+  const pts = line(s, id).points
+  return [pts[0]!, pts[pts.length - 1]!]
+}
+const rightAngled = (pts: readonly Pt[]) => pts.every((b, i) => i === 0 || b[0] === pts[i - 1]![0] || b[1] === pts[i - 1]![1])
 const shape = (s: Scene, id: string) => find(s, id) as ShapeEl
 
 describe('lines between shapes', () => {
   it('end on the outlines, a gap away', () => {
     const s = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b'))
-    const [p, q] = line(s, 'l').points
+    const [p, q] = ends(s, 'l')
     expect(p).toEqual([100 + BIND_GAP, 30])
     expect(q).toEqual([300 - BIND_GAP, 30])
   })
@@ -33,7 +64,7 @@ describe('lines between shapes', () => {
   it('follow a shape that moves', () => {
     let s = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b'))
     s = move(s, new Set(['b']), 0, 200)
-    const [p, q] = line(s, 'l').points
+    const [p, q] = ends(s, 'l')
     expect(near(outlineDist(p, shape(s, 'a'), 'rect'))).toBe(true)
     expect(near(outlineDist(q, shape(s, 'b'), 'rect'))).toBe(true)
     expect(q[1]).toBeGreaterThan(150)
@@ -43,7 +74,7 @@ describe('lines between shapes', () => {
     const e = { ...rect('e', 300, 0), type: 'ellipse' as const }
     const d = { ...rect('d', 0, 200), type: 'diamond' as const }
     const s = scene(e, d, arrow('l', 'd', 'e'))
-    const [p, q] = line(s, 'l').points
+    const [p, q] = ends(s, 'l')
     expect(near(outlineDist(p, d, 'diamond'))).toBe(true)
     expect(near(outlineDist(q, e, 'ellipse'))).toBe(true)
   })
@@ -60,7 +91,7 @@ describe('lines between shapes', () => {
           const a = (i / 12) * Math.PI * 2
           const from = rect('f', 70 + Math.cos(a) * 400 - 10, 50 + Math.sin(a) * 400 - 10, 20, 20)
           const s = scene(target, from, arrow('l', 'f', 't'))
-          const q = line(s, 'l').points[1]
+          const q = ends(s, 'l')[1]
           // The gap is kept along the line, so across slanted sides it is less.
           const d = outlineDist(q, target, o)
           expect(d > 1 && d <= BIND_GAP + 0.01, `${o} at ${i * 30}°: ${d}`).toBe(true)
@@ -70,13 +101,18 @@ describe('lines between shapes', () => {
     }
   })
 
-  it('come loose when moved on their own, but not when moved along', () => {
-    let s = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b'))
+  it('stay bound when moved, on their own or along', () => {
+    const s = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b', 'straight', [[200, -100]]))
     const both = move(s, new Set(['a', 'b', 'l']), 50, 50)
     expect(line(both, 'l').start).toEqual({ id: 'a' })
-    s = move(s, new Set(['l']), 0, 100)
-    expect(line(s, 'l').start).toBeNull()
-    expect(line(s, 'l').end).toBeNull()
+    expect(line(both, 'l').points[1]).toEqual([250, -50])
+    // On its own, the ends keep to their shapes while the corner moves.
+    const alone = move(s, new Set(['l']), 0, 100)
+    expect(line(alone, 'l').start).toEqual({ id: 'a' })
+    expect(line(alone, 'l').end).toEqual({ id: 'b' })
+    expect(line(alone, 'l').points[1]).toEqual([200, 0])
+    expect(near(outlineDist(ends(alone, 'l')[0], shape(alone, 'a'), 'rect'))).toBe(true)
+    expect(near(outlineDist(ends(alone, 'l')[1], shape(alone, 'b'), 'rect'))).toBe(true)
   })
 
   it('come loose when their shape is removed', () => {
@@ -86,7 +122,7 @@ describe('lines between shapes', () => {
   })
 
   it('route elbow lines at right angles from the facing sides', () => {
-    const s = scene(rect('a', 0, 0), rect('b', 400, 100), arrow('l', 'a', 'b', true))
+    const s = scene(rect('a', 0, 0), rect('b', 400, 100), arrow('l', 'a', 'b', 'elbow'))
     const pts = route(line(s, 'l'), s)
     expect(pts).toHaveLength(4)
     expect(pts[0]).toEqual([100 + BIND_GAP, 30])
@@ -106,15 +142,15 @@ describe('lines stuck to a spot', () => {
     const end = bindingAt(b, [390, 5])
     expect(end.at).toBeDefined()
     let s = scene(a, b, { ...arrow('l', 'a', null), end })
-    const q = line(s, 'l').points[1]
+    const q = ends(s, 'l')[1]
     expect(q[1]).toBeLessThan(0) // above b's top edge, a gap away
     expect(q[0]).toBeGreaterThan(350)
     // Moving a does not slide the end round b: it keeps its spot.
     s = move(s, new Set(['a']), 0, 300)
-    expect(line(s, 'l').points[1]).toEqual(q)
+    expect(ends(s, 'l')[1]).toEqual(q)
     // Moving b takes the spot along.
     s = move(s, new Set(['b']), 50, 0)
-    expect(line(s, 'l').points[1]).toEqual([q[0] + 50, q[1]])
+    expect(ends(s, 'l')[1]).toEqual([q[0] + 50, q[1]])
   })
 
   it('face the other end when dropped near the middle', () => {
@@ -124,7 +160,7 @@ describe('lines stuck to a spot', () => {
   it('leave elbow lines from the nearest side, at the spot', () => {
     const b = rect('b', 300, 0)
     const end = bindingAt(b, [330, 58]) // near the bottom edge
-    const s = scene(rect('a', 0, 0), b, { ...arrow('l', 'a', null, true), end })
+    const s = scene(rect('a', 0, 0), b, { ...arrow('l', 'a', null, 'elbow'), end })
     const pts = route(line(s, 'l'), s)
     expect(pts.at(-1)).toEqual([330, 60 + BIND_GAP])
   })
@@ -137,6 +173,77 @@ describe('lines stuck to a spot', () => {
     expect((read.elements[2] as LinearEl).end).toEqual({ id: 'b', at: [1, 0.25] })
     const bad = sanitizeScene({ ...JSON.parse(JSON.stringify(s)), elements: [s.elements[0], s.elements[1], { ...s.elements[2], end: { id: 'b', at: [2, 'x'] } }] })!
     expect((bad.elements[2] as LinearEl).end).toEqual({ id: 'b' })
+  })
+})
+
+describe('the course of lines', () => {
+  it('runs straight through points of its own, with the ends facing them', () => {
+    const s = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b', 'straight', [[50, -200]]))
+    const [p] = ends(s, 'l')
+    // The start leaves a's top toward the point above it.
+    expect(p[1]).toBeLessThan(0)
+    expect(route(line(s, 'l'), s)).toEqual(line(s, 'l').points)
+  })
+
+  it('bows gently between two ends, and curves through points', () => {
+    const s = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b', 'curved'))
+    const r = route(line(s, 'l'), s)
+    expect(r).toHaveLength(3)
+    expect(r[1]![1]).toBeLessThan(30) // the bow, above the way from a to b
+    const box = bounds(line(s, 'l'), s)
+    expect(box.y).toBeLessThan(0)
+    // The course hit and bounds go by follows the curve closely.
+    expect(trace(line(s, 'l'), s).length).toBeGreaterThan(10)
+    const through = scene(rect('a', 0, 0), rect('b', 300, 0), arrow('l', 'a', 'b', 'curved', [[200, 200]]))
+    expect(route(line(through, 'l'), through)).toEqual(line(through, 'l').points)
+  })
+
+  it('keeps right angles with corners of its own while shapes move', () => {
+    let s = scene(rect('a', 0, 0), rect('b', 400, 300), arrow('l', 'a', 'b', 'elbow', [[200, 30], [200, 330]]))
+    expect(rightAngled(route(line(s, 'l'), s))).toBe(true)
+    expect(ends(s, 'l')[0]).toEqual([100 + BIND_GAP, 30])
+    s = move(s, new Set(['a']), 0, 50)
+    const r = route(line(s, 'l'), s)
+    expect(rightAngled(r)).toBe(true)
+    expect(r[0]).toEqual([100 + BIND_GAP, 80])
+    expect(r[1]).toEqual([200, 80])
+    expect(line(s, 'l').points).toHaveLength(4)
+    // Moved along with its shapes, the line keeps its corners where they were relative to them.
+    const all = move(s, new Set(['a', 'b', 'l']), 10, 10)
+    expect(line(all, 'l').points[1]).toEqual([210, 90])
+  })
+
+  it('scales all its points', () => {
+    const l = arrow('l', null, null, 'straight', [[5, 0]])
+    const f = fit(l, { x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 0, w: 20, h: 20 }) as LinearEl
+    expect(f.points).toEqual([[0, 0], [10, 0], [20, 20]])
+  })
+
+  it('keeps its label where it was put', () => {
+    let s = scene(rect('a', 0, 0), rect('b', 300, 0), { ...arrow('l', 'a', 'b'), text: 'yes', label: { at: 0.25, off: [0, -20] } })
+    s = replace(s, line(s, 'l'))
+    const read = sanitizeScene(JSON.parse(JSON.stringify(s)))!
+    expect((read.elements[2] as LinearEl).label).toEqual({ at: 0.25, off: [0, -20] })
+    const bad = sanitizeScene({ ...JSON.parse(JSON.stringify(s)), elements: [s.elements[0], s.elements[1], { ...s.elements[2], label: { at: 7, off: 'x' } }] })!
+    expect((bad.elements[2] as LinearEl).label).toEqual({ at: 1, off: [0, 0] })
+    const none = sanitizeScene({ ...JSON.parse(JSON.stringify(s)), elements: [{ ...s.elements[2], label: undefined }] })!
+    expect('label' in none.elements[0]!).toBe(false)
+  })
+
+  it('reads files from before curves', () => {
+    const old = sanitizeScene({
+      version: 1,
+      elements: [
+        { ...arrow('e', null, null), elbow: true, path: undefined },
+        { ...arrow('s', null, null), path: 'zigzag' },
+        { ...arrow('m', null, null), points: Array.from({ length: LIMITS.linePoints + 50 }, (_, i) => [i, 0]) },
+        { ...arrow('x', null, null), points: [[0, 0], 'x', null] },
+      ],
+    })!
+    expect((old.elements[0] as LinearEl).path).toBe('elbow')
+    expect((old.elements[1] as LinearEl).path).toBe('straight')
+    expect((old.elements[2] as LinearEl).points).toHaveLength(LIMITS.linePoints)
+    expect(old.elements.map((e) => e.id)).toEqual(['e', 's', 'm'])
   })
 })
 
@@ -158,7 +265,7 @@ describe('icons', () => {
     expect(area).toEqual({ x: 0, y: 0, w: 120, h: 120 })
     const s = scene({ ...icon('cloud'), x: 300 }, rect('a', 0, 30), arrow('l', 'a', 'i'))
     const drawn = bindBox(find(s, 'i') as IconEl)
-    const q = line(s, 'l').points[1]
+    const q = ends(s, 'l')[1]
     expect(q[0]).toBeCloseTo(drawn.x - BIND_GAP, 0)
   })
 

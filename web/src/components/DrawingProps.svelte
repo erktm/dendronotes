@@ -4,9 +4,16 @@
   // own options.
   import Icon from './Icon.svelte'
   import { COLORS } from '../lib/drawing/colors'
-  import { type AlignTo, FONTS, FONT_SIZES, HEADS, STROKE_WIDTHS, type Order } from '../lib/drawing/scene'
+  import { type AlignTo, FONTS, FONT_SIZES, HEADS, LINE_PATHS, type LinePath, STROKE_WIDTHS, type Order } from '../lib/drawing/scene'
   import type { Style, StyleKey } from '../lib/drawing/style'
   import { strings } from '../lib/strings'
+
+  /** How a line runs: two straight pieces, a curve, right angles. */
+  const COURSE_ICONS: Record<LinePath, string> = {
+    straight: 'M4 18.5 10.5 7.5l9.5 6',
+    curved: 'M4 18.5C5 10.5 12 5 20 6.5',
+    elbow: 'M4.5 18.5h7.5v-13h7.5',
+  }
 
   let {
     style,
@@ -174,12 +181,20 @@
           </select>
         </label>
       </div>
+    </fieldset>
+  {/if}
+
+  {#if keys.has('path')}
+    <fieldset>
+      <legend>{s.course}</legend>
       <div class="row">
-        <button type="button" class="opt wide" class:on={style.elbow} aria-pressed={style.elbow} onclick={() => onstyle({ elbow: !style.elbow })}>
-          <Icon name="elbow" size={18} />
-          {s.elbow}
-        </button>
+        {#each LINE_PATHS as c (c)}
+          <button type="button" class="opt" class:on={style.path === c} title={s.courses[c]} aria-label={s.courses[c]} aria-pressed={style.path === c} onclick={() => onstyle({ path: c })}>
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d={COURSE_ICONS[c]} stroke-width="2" stroke-linejoin="round" /></svg>
+          </button>
+        {/each}
       </div>
+      {#if hasSelection}<p class="tip">{s.courseTip[style.path]}</p>{/if}
     </fieldset>
   {/if}
 
@@ -304,6 +319,12 @@
     color: var(--text-muted);
     font-size: var(--text-xs);
     font-weight: 600;
+  }
+  .tip {
+    margin: 0;
+    color: var(--text-faint);
+    font-size: var(--text-xs);
+    line-height: 1.4;
   }
   .swatches {
     display: grid;

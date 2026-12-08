@@ -1,9 +1,10 @@
 // What the pointer is on in the editor: elements, the elements lines may
 // stick to, and the handles of a selection.
 
-import { type Box, type Pt, contains, grow, inBox, insideOutline, outlineDist, polylineDist } from './geometry'
+import { type Box, type Pt, contains, dist, grow, inBox, insideOutline, outlineDist, polylineDist, round } from './geometry'
+import { CURVE_STEPS, cubicAt, curvePieces, curveTrace, isLevel, nearestPiece } from './path'
 import { type Measure, frameTitle, lineLabelBox } from './render'
-import { type BoxEl, type Element, type Scene, bindBox, bounds, isBox, isFrame, isLinear, isShape, outlineOf, route } from './scene'
+import { type BoxEl, type Element, type LinearEl, type Scene, bindBox, bounds, isBox, isFrame, isLinear, isShape, outlineOf, route, trace } from './scene'
 
 /** The topmost element at p; tol is the reach in scene units. Locked elements are passed by. */
 export function hitTest(scene: Scene, p: Pt, tol: number, measure: Measure): Element | null {
@@ -35,7 +36,7 @@ function hits(el: Element, scene: Scene, p: Pt, tol: number, measure: Measure): 
   if (isBox(el)) return inBox(p, grow(bindBox(el), tol))
   if (isLinear(el)) {
     const label = lineLabelBox(el, scene, measure)
-    return polylineDist(p, route(el, scene)) <= tol || (label !== null && inBox(p, label))
+    return polylineDist(p, trace(el, scene)) <= tol || (label !== null && inBox(p, label))
   }
   return polylineDist(p, el.points) <= tol
 }
@@ -114,4 +115,81 @@ export function resizeBox(b: Box, h: Handle, p: Pt, keepRatio: boolean, min = 4)
     if (h === 'e' || h === 'w') y0 = b.y + b.h / 2 - hh / 2
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+// ---------------------------------------------------------------------------
+// The handles of a selected line
+
+/**
+ * A handle of a line: an end; a point it runs through (implicit: the bow of
+ * a curve without points of its own); a place between two points where a
+ * new one goes (at index); a piece of right angles, moved across.
+ */
+export type LineHandle =
+  | { kind: 'end'; which: 0 | 1; p: Pt }
+  | { kind: 'point'; index: number; p: Pt; implicit: boolean }
+  | { kind: 'add'; index: number; p: Pt }
+  | { kind: 'segment'; index: number; p: Pt; level: boolean }
+
+/**
+ * The handles of a line. Its points are those of its route (a curve's bow
+ * among them); pieces shorter than minPiece get no handle in their middle.
+ */
+export function lineHandles(el: LinearEl, scene: Scene, minPiece: number): LineHandle[] {
+  const r = route(el, scene)
+  const out: LineHandle[] = [
+    { kind: 'end', which: 0, p: r[0]! },
+    { kind: 'end', which: 1, p: r[r.length - 1]! },
+  ]
+  if (el.path === 'elbow') {
+    for (let i = 0; i < r.length - 1; i++) {
+      const a = r[i]!
+      const b = r[i + 1]!
+      if (dist(a, b) < minPiece) continue
+      out.push({ kind: 'segment', index: i, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], level: isLevel(a, b) })
+    }
+    return out
+  }
+  const implicit = el.points.length === 2
+  for (let i = 1; i < r.length - 1; i++) out.push({ kind: 'point', index: i, p: r[i]!, implicit })
+  const pieces = el.path === 'curved' ? curvePieces(r) : null
+  for (let i = 0; i < r.length - 1; i++) {
+    const a = r[i]!
+    const b = r[i + 1]!
+    if (dist(a, b) < minPiece) continue
+    out.push({ kind: 'add', index: i + 1, p: pieces ? cubicAt(pieces[i]!, 0.5) : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] })
+  }
+  return out
+}
+
+/** The handle of a line nearest to p within reach. */
+export function lineHandleAt(handles: readonly LineHandle[], p: Pt, reach: number): LineHandle | null {
+  let best: LineHandle | null = null
+  let bestDist = reach
+  for (const h of handles) {
+    const d = dist(p, h.p)
+    if (d <= bestDist) {
+      best = h
+      bestDist = d
+    }
+  }
+  return best
+}
+
+/**
+ * What dragging a line at p (not at a handle) takes hold of, so that it
+ * bends there: a piece of right angles; a point of the line within reach;
+ * the bow of a curve without points of its own; else a new point at p.
+ */
+export function bendAt(el: LinearEl, scene: Scene, p: Pt, reach: number): LineHandle {
+  const r = route(el, scene)
+  if (el.path === 'elbow') {
+    const i = nearestPiece(r, p).index
+    return { kind: 'segment', index: i, p, level: isLevel(r[i]!, r[i + 1]!) }
+  }
+  const near = lineHandleAt(lineHandles(el, scene, Infinity).filter((h) => h.kind === 'point'), p, reach)
+  if (near) return near
+  if (el.path === 'curved' && el.points.length === 2) return { kind: 'point', index: 1, p: r[1]!, implicit: true }
+  const piece = el.path === 'curved' ? Math.floor(nearestPiece(curveTrace(r), p).index / CURVE_STEPS) : nearestPiece(r, p).index
+  return { kind: 'add', index: Math.min(piece, r.length - 2) + 1, p: [round(p[0]), round(p[1])] }
 }

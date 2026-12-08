@@ -35,7 +35,7 @@ export function newShape(type: ShapeType, box: Box, s: Style): ShapeEl {
 
 export function newLine(type: LinearType, a: Pt, b: Pt, s: Style, start: Binding | null, end: Binding | null): LinearEl {
   return {
-    id: newId(), type, points: [r(a), r(b)], elbow: s.elbow, start, end,
+    id: newId(), type, points: [r(a), r(b)], path: s.path, start, end,
     startHead: type === 'arrow' ? s.startHead : 'none', endHead: type === 'arrow' ? s.endHead : 'none',
     stroke: s.stroke, width: s.width, dash: s.dash, seed: newSeed(), text: '', font: s.font, size: s.size, align: 'center',
   }
