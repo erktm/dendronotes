@@ -173,7 +173,12 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   double-click on a piece lets them find it again. Dragging a line that sticks to elements bends
   it while its ends stay where they are; an end comes loose when it is dragged itself. The label
   of a line can be dragged along the line and away from it, and keeps that place when the line
-  changes. Icons fill their box, and lines stick to what is drawn of them. Where elements lie close or on top of each other, a second click on the
+  changes. Shapes, text, icons and pictures turn with the round handle above the selection
+  (several selected elements turn together around their middle), the label of a line with the
+  round handle above the label; Shift turns in steps of 15°, and on the way an angle settles on
+  the right angles (a label also along its line). *Angle* in the properties sets the angle by
+  the degree or turns by 90°. Lines stick to the outline as it is turned. Frames stay upright.
+  Icons fill their box, and lines stick to what is drawn of them. Where elements lie close or on top of each other, a second click on the
   selected one selects the next one underneath. Several selected elements line up along their
   left, right, top or bottom edges or their middles, and spread out with equal gaps ("Arrange"
   in the properties, or the keys below); arrows stay on their elements. Grouped elements are

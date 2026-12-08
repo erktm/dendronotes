@@ -29,9 +29,9 @@ Kubernetes, also in an air gap.
   follow renamed notes.
 - **Editing together**: everyone in a note sees the others' changes and cursors at once;
   changes made on disk (Obsidian, git, a sync tool) are taken over live.
-- **Drawings**: shapes from rectangles to cylinders, stars and clouds, arrows that stick to
-  shapes and run straight, curved or at right angles through points you set, with labels you
-  can move, text, freehand strokes and built-in icons
+- **Drawings**: shapes from rectangles to cylinders, stars and clouds, turned to any angle,
+  arrows that stick to shapes and run straight, curved or at right angles through points you
+  set, with labels you can move and turn, text, freehand strokes and built-in icons
   for project management, software, cloud and networking, plus icon packs (ZIP) in sections per
   soma and for the whole server; embedded in notes, downloadable as SVG or PNG.
 - **File tree** with several entries moved or deleted at once, folders sorted by name, date or
