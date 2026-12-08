@@ -311,7 +311,7 @@ internal/server/   route table with access levels, API and admin handlers, middl
                    logging, recovery), health, assets
 web/               Svelte 5 frontend (Vite), embedded into the binary via go:embed
   src/lib/editor/  CodeMirror 6 setup, live preview, synapse syntax
-  src/lib/drawing/ drawings: scene, SVG file format, sketchy strokes, rendering, editor state
+  src/lib/drawing/ drawings: scene, courses of lines (path.ts), SVG file format, sketchy strokes, rendering, editor state
   src/lib/         Markdown rendering + sanitizing, synapse resolution, state, UI strings
 docs/              guides, architecture, API description (openapi.yaml)
 deploy/helm/       the Helm chart

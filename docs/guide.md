@@ -163,8 +163,17 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   and parallelograms can be flipped in the properties). Double-click a shape to write in it. The
   ends of lines and arrows stick to shapes, text and icons and follow them when they move: an end
   dropped near the middle turns to face the other end, an end dropped anywhere else stays at that
-  spot of the outline. Arrows can bend at right angles. Icons fill their box, and lines stick to
-  what is drawn of them. Where elements lie close or on top of each other, a second click on the
+  spot of the outline. With the line or arrow tool, an element under the pointer already shows
+  where a line would stick: a dot on the outline at that spot, or a ring in the middle when the
+  end will turn to face the other end. Lines and arrows run straight, as a curve or at right
+  angles (*Course* in the properties), and their course can be set freely: a selected line shows
+  its points, which can be dragged; dragging one of the small dots between two points puts in a
+  new one, and a double-click on a point takes it out. A curve without points of its own bows
+  gently; right angles find their own way until one of their pieces is dragged across, and a
+  double-click on a piece lets them find it again. Dragging a line that sticks to elements bends
+  it while its ends stay where they are; an end comes loose when it is dragged itself. The label
+  of a line can be dragged along the line and away from it, and keeps that place when the line
+  changes. Icons fill their box, and lines stick to what is drawn of them. Where elements lie close or on top of each other, a second click on the
   selected one selects the next one underneath. Several selected elements line up along their
   left, right, top or bottom edges or their middles, and spread out with equal gaps ("Arrange"
   in the properties, or the keys below); arrows stay on their elements. Grouped elements are
