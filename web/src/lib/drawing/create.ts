@@ -30,6 +30,7 @@ export function newShape(type: ShapeType, box: Box, s: Style): ShapeEl {
     stroke: s.stroke, fill: s.fill, width: s.width, dash: s.dash, seed: newSeed(), rounded: type === 'rect' && s.rounded,
     flip: FLIPPABLE.has(type) && s.flip,
     text: '', font: s.font, size: s.size, align: s.align,
+    ...(s.valign === 'middle' ? {} : { valign: s.valign }),
   }
 }
 

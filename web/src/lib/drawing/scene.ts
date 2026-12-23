@@ -84,6 +84,8 @@ interface Turnable {
 
 export interface ShapeEl extends Common, Box, TextStyle, Turnable {
   type: ShapeType
+  /** Where its text sits from top to bottom; without, in the middle. */
+  valign?: 'top' | 'bottom'
   fill: Fill
   rounded: boolean
   /** Triangles and parallelograms only (FLIPPABLE). */
@@ -1011,6 +1013,8 @@ function sanitizeElement(v: unknown, files: Record<string, FileData>): Element |
         fill: o.fill === 'none' || !isColor(o.fill) ? 'none' : o.fill,
         rounded: o.rounded === true,
         flip: o.flip === true && FLIPPABLE.has(o.type),
+        // Only when set, like the angle: older files have no such place.
+        ...(o.valign === 'top' || o.valign === 'bottom' ? { valign: o.valign } : {}),
         ...turned(o),
       }
     case 'text':

@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte'
   import { COLORS } from '../lib/drawing/colors'
   import { type AlignTo, FONTS, FONT_SIZES, HEADS, LINE_PATHS, type LinePath, STROKE_WIDTHS, type Order } from '../lib/drawing/scene'
-  import type { Style, StyleKey } from '../lib/drawing/style'
+  import { type Style, type StyleKey, type VAlign, VALIGNS } from '../lib/drawing/style'
   import { strings } from '../lib/strings'
 
   /** How a line runs: two straight pieces, a curve, right angles. */
@@ -13,6 +13,12 @@
     straight: 'M4 18.5 10.5 7.5l9.5 6',
     curved: 'M4 18.5C5 10.5 12 5 20 6.5',
     elbow: 'M4.5 18.5h7.5v-13h7.5',
+  }
+  // Two lines of text in a box.
+  const VALIGN_ICONS: Record<VAlign, string> = {
+    top: 'M4.5 4.5h15v15h-15zM8 8h8M8 11h5',
+    middle: 'M4.5 4.5h15v15h-15zM8 10.5h8M8 13.5h5',
+    bottom: 'M4.5 4.5h15v15h-15zM8 13h8M8 16h5',
   }
 
   let {
@@ -257,6 +263,15 @@
               <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
                 <path d={a === 'left' ? 'M5 7h14M5 12h9M5 17h12' : a === 'right' ? 'M5 7h14M10 12h9M7 17h12' : 'M5 7h14M7.5 12h9M6 17h12'} stroke-width="1.7" />
               </svg>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if keys.has('valign')}
+        <div class="row">
+          {#each VALIGNS as v (v)}
+            <button type="button" class="opt" class:on={style.valign === v} title={s.valigns[v]} aria-label={s.valigns[v]} aria-pressed={style.valign === v} onclick={() => onstyle({ valign: v })}>
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d={VALIGN_ICONS[v]} stroke-width="1.7" stroke-linejoin="round" /></svg>
             </button>
           {/each}
         </div>

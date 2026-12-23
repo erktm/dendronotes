@@ -63,7 +63,7 @@ function sample(sketchy: boolean): Scene {
     },
     // A frame with a group in it, one of them locked.
     { ...common, ...type, id: 'vlan', type: 'frame', x: 600, y: 0, w: 320, h: 200, stroke: 'blue', fill: 'blue', rounded: true, text: 'VLAN 20', align: 'left', dash: 'dashed', size: 14 },
-    { ...common, ...type, id: 'host', type: 'rect', x: 640, y: 60, w: 100, h: 60, stroke: 'ink', fill: 'none', rounded: false, flip: false, text: 'Host', frame: 'vlan', groups: ['pair'] },
+    { ...common, ...type, id: 'host', type: 'rect', x: 640, y: 60, w: 100, h: 60, stroke: 'ink', fill: 'none', rounded: false, flip: false, text: 'Host', valign: 'top', frame: 'vlan', groups: ['pair'] },
     { ...common, id: 'sw', type: 'icon', icon: 'switch', x: 800, y: 60, w: 64, h: 64, stroke: 'ink', frame: 'vlan', groups: ['pair'], locked: true },
   ]
   const s = add({ ...emptyScene(), sketchy, files: { f1: { src: PNG, w: 1, h: 1 } } }, ...els)

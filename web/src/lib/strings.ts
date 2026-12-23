@@ -1443,6 +1443,7 @@ export const strings = {
     sizeNames: { 14: 'Small', 20: 'Medium', 28: 'Large', 40: 'Extra large' } as Record<number, string>,
     align: 'Align',
     aligns: { left: 'Left', center: 'Center', right: 'Right' } as Record<string, string>,
+    valigns: { top: 'Text at the top', middle: 'Text in the middle', bottom: 'Text at the bottom' } as Record<string, string>,
     ends: 'Ends',
     startHead: 'Start',
     endHead: 'End',

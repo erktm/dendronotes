@@ -135,54 +135,97 @@ function textPrim(style: TextStyle, lines: string[], left: number, width: number
   }
 }
 
-/** The area inside a shape that its label may fill (centered where the text goes). */
-export function labelArea(el: ShapeEl): Box {
-  const [cx, cy] = center(el)
+/** The room a shape has for its label where the label goes: its width around cx, and from top to bottom. */
+export interface LabelArea {
+  x: number
+  w: number
+  /** The middle of a label in the middle. */
+  mid: number
+  /** Where a label at the top starts and one at the bottom ends, so that its corners stay inside. */
+  top: number
+  bottom: number
+}
+
+export function labelArea(el: ShapeEl): LabelArea {
+  const up = el.valign === 'top'
+  const down = el.valign === 'bottom'
+  let [cx, mid] = center(el)
   let w = el.w
-  let my = cy
+  let top = PADDING
+  let bottom = el.h - PADDING
   switch (outlineOf(el)) {
     case 'ellipse':
       w = el.w * 0.72
+      top = el.h * 0.15
+      bottom = el.h * 0.85
       break
     case 'cloud':
-      w = el.w * 0.7
+      // The bumps at the sides sit low: further up only a narrower label fits.
+      w = el.w * (up ? 0.6 : 0.7)
+      top = el.h * 0.1
+      bottom = el.h * 0.82
       break
     case 'diamond':
       w = el.w * 0.5
+      top = el.h * 0.25
+      bottom = el.h * 0.75
       break
     case 'triangle':
-      w = el.w * 0.6
-      my = cy + el.h / 6
+      w = el.w * (up ? 0.4 : 0.6)
+      mid += el.h / 6
+      top = el.h * 0.4
       break
     case 'triangle-down':
-      w = el.w * 0.6
-      my = cy - el.h / 6
+      w = el.w * (down ? 0.4 : 0.6)
+      mid -= el.h / 6
+      bottom = el.h * 0.6
       break
     case 'hexagon':
-      w = el.w - hexagonInset(el)
+      w = el.w - hexagonInset(el) * (up || down ? 1.5 : 1)
+      top = Math.max(PADDING, el.h / 8)
+      bottom = el.h - top
       break
     case 'parallelogram':
-    case 'parallelogram-flip':
-      w = el.w - parallelogramSkew(el)
+    case 'parallelogram-flip': {
+      const k = parallelogramSkew(el)
+      const leans = outlineOf(el) === 'parallelogram' ? 1 : -1
+      w = el.w - k * (up || down ? 1.5 : 1)
+      if (up || down) cx += (leans * (up ? k : -k)) / 4
       break
+    }
     case 'star':
       w = el.w * 0.42
-      my = starCenter(el)[1]
+      mid = starCenter(el)[1]
+      top = el.h * 0.38
+      bottom = el.h * 0.78
       break
-    case 'cylinder':
-      my = cy + cylinderRy(el)
+    case 'cylinder': {
+      // The bottom is round: a narrower label goes further down.
+      const ry = cylinderRy(el)
+      w = el.w * (down ? 0.8 : 1)
+      mid += ry
+      top = 2 * ry + PADDING / 2
+      bottom = el.h - ry * 0.4
       break
+    }
   }
   const lw = Math.max(w - 2 * PADDING, el.size)
-  return { x: cx - lw / 2, y: my - el.h / 2, w: lw, h: el.h }
+  return { x: cx - lw / 2, w: lw, mid, top: el.y + top, bottom: el.y + bottom }
+}
+
+/** Where a label of this height starts. One too tall for its place moves on until it is centered. */
+export function labelTop(el: ShapeEl, area: LabelArea, height: number): number {
+  const middle = area.mid - height / 2
+  if (el.valign === 'top') return Math.min(area.top, middle)
+  if (el.valign === 'bottom') return Math.max(area.bottom - height, middle)
+  return middle
 }
 
 export function shapeLabel(el: ShapeEl, measure: Measure): Prim | null {
   if (el.text.trim() === '') return null
   const area = labelArea(el)
   const lines = wrap(el.text, el.font, el.size, area.w, measure)
-  const height = lines.length * el.size * LINE_HEIGHT
-  return textPrim(el, lines, area.x, area.w, area.y + (area.h - height) / 2, el.stroke)
+  return textPrim(el, lines, area.x, area.w, labelTop(el, area, lines.length * el.size * LINE_HEIGHT), el.stroke)
 }
 
 /** Space between a frame's outline and its title. */

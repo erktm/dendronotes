@@ -39,7 +39,7 @@
     shapeAt,
   } from '../lib/drawing/hit'
   import { directionAt, follow, isLevel, moveSegment, nearestAlong } from '../lib/drawing/path'
-  import { LINE_HEIGHT, frameTitleArea, labelAngle, labelArea, labelCenter, lineLabelBox, rotation, textBox, turnOf } from '../lib/drawing/render'
+  import { LINE_HEIGHT, frameTitleArea, labelAngle, labelArea, labelCenter, labelTop, lineLabelBox, rotation, textBox, turnOf } from '../lib/drawing/render'
   import {
     type AlignTo,
     type Element as SceneElement,
@@ -1159,7 +1159,7 @@
       const area = labelArea(el)
       w = Math.max(area.w, el.size * 2)
       x = area.x + area.w / 2 - w / 2
-      y = area.y + area.h / 2 - (lines * lh) / 2
+      y = labelTop(el, area, lines * lh)
     } else {
       const [mx, my] = labelCenter(el, scene)
       w = Math.max(widest + el.size, 80)
