@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:2a5044ca-f0eb-53ca-8f8e-fd15eca21da0",
+  "serialNumber": "urn:uuid:43d46edd-c178-5c8f-84b5-d06f4a0a49c6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-05T09:49:59Z",
+    "timestamp": "2026-12-23T09:37:09Z",
     "tools": {
       "components": [
         {
@@ -15,9 +15,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "pkg:github/erktm/dendronotes@v0.6.2-dirty",
+      "bom-ref": "pkg:github/erktm/dendronotes@v0.7.3-dirty",
       "name": "dendronotes",
-      "version": "0.6.2-dirty",
+      "version": "0.7.3-dirty",
       "description": "Self-hosted Markdown notes",
       "licenses": [
         {
@@ -26,7 +26,7 @@
           }
         }
       ],
-      "purl": "pkg:github/erktm/dendronotes@v0.6.2-dirty",
+      "purl": "pkg:github/erktm/dendronotes@v0.7.3-dirty",
       "externalReferences": [
         {
           "type": "vcs",
@@ -262,12 +262,12 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:golang/stdlib@v1.27.4",
+      "bom-ref": "pkg:golang/stdlib@v1.27.5",
       "name": "stdlib",
       "group": "go",
-      "version": "v1.27.4",
+      "version": "v1.27.5",
       "description": "The Go standard library and runtime compiled into the binary",
-      "purl": "pkg:golang/stdlib@v1.27.4",
+      "purl": "pkg:golang/stdlib@v1.27.5",
       "licenses": [
         {
           "license": {
@@ -3879,7 +3879,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:github/erktm/dendronotes@v0.6.2-dirty",
+      "ref": "pkg:github/erktm/dendronotes@v0.7.3-dirty",
       "dependsOn": [
         "pkg:golang/github.com/Azure/go-ntlmssp@v0.1.1",
         "pkg:golang/github.com/coreos/go-oidc/v3@v3.21.0",
@@ -3897,7 +3897,7 @@
         "pkg:golang/golang.org/x/term@v0.48.0",
         "pkg:golang/golang.org/x/text@v0.44.0",
         "pkg:golang/golang.org/x/time@v0.16.0",
-        "pkg:golang/stdlib@v1.27.4",
+        "pkg:golang/stdlib@v1.27.5",
         "pkg:npm/%40antfu/install-pkg@2.1.0",
         "pkg:npm/%40braintree/sanitize-url@7.1.2",
         "pkg:npm/%40chevrotain/cst-dts-gen@13.2.0",
