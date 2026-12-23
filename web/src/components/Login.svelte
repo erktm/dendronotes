@@ -3,7 +3,7 @@
   import { app } from '../lib/state/app.svelte'
   import { ApiError } from '../lib/api/client'
   import { authMethods, forgotPassword, signup as requestSignup, type AuthMethods } from '../lib/api/soma'
-  import { errorMessage } from '../lib/errors'
+  import { errorMessage, unreachableMessage } from '../lib/errors'
   import { focusOnMount } from '../lib/actions'
   import { strings } from '../lib/strings'
 
@@ -12,6 +12,9 @@
   let busy = $state(false)
   let error = $state('')
   let methods = $state.raw<AuthMethods | null>(null)
+  // Without an answer nobody can sign in here, and a session may still run:
+  // say so instead of offering a form that can't work.
+  let unreachable = $state(app.startError ? unreachableMessage(app.startError) : '')
   // "Forgot password": the form, then the confirmation for this login.
   let forgot = $state(false)
   let forgotLogin = $state('')
@@ -49,9 +52,10 @@
   })
 
   $effect(() => {
+    if (app.startError) return
     authMethods().then(
       (m) => (methods = m),
-      () => (methods = { mode: app.mode, local: true, sso: null }),
+      (err: unknown) => (unreachable = unreachableMessage(err)),
     )
   })
 
@@ -181,6 +185,11 @@
     <h1>{strings.auth.proxyTitle}</h1>
     <p class="lead">{strings.auth.proxyText}</p>
     <button class="primary" type="button" onclick={() => location.reload()}>{strings.auth.reload}</button>
+  {:else if unreachable}
+    <h1>{strings.auth.unreachableTitle}</h1>
+    <p class="lead" role="alert">{unreachable}</p>
+    <!-- A reload checks the session too, and shows the page of a filter or proxy that answers. -->
+    <button class="primary" type="button" onclick={() => location.reload()}>{strings.auth.tryAgain}</button>
   {:else if challenge}
     <h1>{strings.auth.twoFactorTitle}</h1>
     <p class="lead">{recovery ? strings.auth.twoFactorRecoveryLead : strings.auth.twoFactorLead}</p>

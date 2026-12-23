@@ -429,6 +429,12 @@ export const strings = {
       'This server expects your reverse proxy (for example oauth2-proxy) to sign you in, but it ' +
       'didn’t receive a user. Reload to try again, or ask your administrator.',
     reload: 'Reload',
+    unreachableTitle: 'Can’t reach the server',
+    unreachableNetwork:
+      'Signing in needs a connection to the server. Check your network. Some networks, for example at work, block addresses.',
+    unreachableForeign:
+      'Something else answered in place of the server, for example a network filter or a proxy. If trying again doesn’t help, ask your administrator.',
+    tryAgain: 'Try again',
     sessionEnded: 'Your session has ended. Please sign in again.',
     signOut: 'Sign out',
     signedInAs: (user: string) => `Signed in as ${user}`,
@@ -1681,6 +1687,7 @@ export const strings = {
       invalid_days: 'That expiry isn’t possible.',
       link_expired: 'This link has expired.',
       network: 'Can’t reach the server. Check your connection.',
+      foreign_answer: 'Something else answered in place of the server, for example a network filter or a proxy.',
       invalid_name: 'That name isn’t allowed. Avoid \\ / : * ? " < > | and leading dots.',
       invalid_path: 'That path isn’t valid.',
       exists: 'Something with that name already exists here.',

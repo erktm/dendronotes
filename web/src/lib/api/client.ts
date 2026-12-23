@@ -52,18 +52,21 @@ export async function request<T>(method: string, url: string, opts: RequestOptio
     connectivity.reached(false)
     throw new ApiError(0, 'network')
   }
-  // The service worker answered with what it kept: the server is out of reach.
-  connectivity.reached(!res.headers.has(OFFLINE_HEADER))
-
   const text = await res.text()
   let data: unknown
+  let foreign = false
   if (text) {
     try {
       data = JSON.parse(text)
     } catch {
-      data = undefined
+      // The API answers in JSON: a page that came back as a success was sent by
+      // something in between (a network filter, a proxy, a captive portal).
+      foreign = res.ok
     }
   }
+  // The service worker answered with what it kept: the server is out of reach.
+  connectivity.reached(!foreign && !res.headers.has(OFFLINE_HEADER))
+  if (foreign) throw new ApiError(res.status, 'foreign_answer')
   if (!res.ok) {
     const obj = data !== null && typeof data === 'object' ? (data as Record<string, unknown>) : {}
     const code = typeof obj.error === 'string' ? obj.error : `http_${res.status}`

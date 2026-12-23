@@ -255,7 +255,8 @@ export interface AuthMethods {
   signup?: boolean
 }
 
-export const authMethods = () => request<AuthMethods>('GET', '/api/auth/methods')
+/** The ways to sign in. A network that swallows requests counts as out of reach after 15 seconds. */
+export const authMethods = () => request<AuthMethods>('GET', '/api/auth/methods', { signal: AbortSignal.timeout(15_000) })
 
 /** A banner as people see it (text is short Markdown, see lib/bannerText.ts). */
 export interface ShownBanner {

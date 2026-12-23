@@ -99,6 +99,8 @@ const MAX_DROP_FILES = 1000
 
 class App {
   auth = $state<AuthState>('checking')
+  /** Why the first check could not tell whether someone is signed in (the sign-in page says so). */
+  startError = $state.raw<unknown>(null)
   mode = $state<'local' | 'proxy'>('local')
   user = $state.raw<User | null>(null)
   logoutUrl = $state('')
@@ -189,7 +191,7 @@ class App {
       if (err instanceof ApiError && err.status === 401) {
         this.mode = err.body.mode === 'proxy' ? 'proxy' : 'local'
       } else {
-        this.toast(errorMessage(err))
+        this.startError = err
       }
       this.auth = 'anonymous'
     }
