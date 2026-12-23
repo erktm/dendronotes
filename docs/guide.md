@@ -256,8 +256,10 @@ tool it is an ordinary attachment.
 The editor has rectangles, ellipses, diamonds, lines and arrows, a pen, text, and icons. The
 button below the diamond opens more shapes: triangle, hexagon, parallelogram, cylinder, star and
 cloud (triangles and parallelograms can be flipped in the properties). Double-click a shape to
-write in it. Colors come from fixed slots that suit every design, light and dark; strokes can be
-switched to a sketchy look per drawing.
+write in it. The properties set the text to the left, center or right and to the top, middle or
+bottom of the shape; it stays inside the outline of round and slanted shapes too. Colors come from
+fixed slots that suit every design, light and dark; strokes can be switched to a sketchy look per
+drawing.
 
 ### Lines and arrows
 
