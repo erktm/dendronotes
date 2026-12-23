@@ -96,6 +96,7 @@ flowchart TB
 |-------|------|------|
 | `SOMAS_DIR/<soma>/…` | The notes, attachments and drawings (`*.drawing.svg`) | Source of truth: plain files |
 | `SOMAS_DIR/<soma>/.trash/` | Deleted files and folders (the place Obsidian uses too) | Files, records in `state.db` |
+| `SOMAS_DIR/.trash/` | Deleted somas, until an admin restores or purges them | Files, records in `state.db` |
 | `DATA_DIR/state.db` | Accounts, sessions (hashed), API tokens and password links (hashed), somas, members, groups, comments, notifications, trash records, icon libraries with their sections (per soma and for the server), sort orders of folders, the somas' settings for templates and daily notes, links to notes and drawings (public tokens hashed), sign-ups waiting for confirmation (tokens hashed), server settings, profile photos, e-mails waiting to be sent, banners and who closed them, audit log | Not a cache: back it up |
 | `DATA_DIR/history/<soma id>.db` | Earlier versions of notes | Not a cache: back it up |
 | `DATA_DIR/index/<soma id>/index.db` | Synapses, file references, tags, full-text index | Cache: deleted, it is rebuilt |
@@ -225,14 +226,22 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   out in `lib/tasks.ts` against the local day, which moves on at midnight; the editor and the
   reading view mark dates with them. The label of a task (text without date and `#task`)
   exists in TypeScript and Go with a shared test catalog, like synapses.
-- All texts are in `web/src/lib/strings.ts` (English); colors come only from design tokens, with
-  eight palettes in light and dark.
+- All texts are in `web/src/lib/strings.ts` (English). Colors come only from design tokens, with
+  thirteen designs in light and dark; the four drawn ones add a style sheet of their own
+  (`styles/sketch.css`).
 - **Offline** comes from a service worker (`web/src/sw.ts`, built as `sw.js` with the list of
   hashed assets). It keeps the app shell, and the answers of the account (`/api/auth/me`, the
   somas, trees, notes and files fetched lately) in one cache that belongs to that account: it
   answers from there only when the network fails, marks such answers, and empties the cache on
   sign-out, a `401` or another account. Quick capture is a share target in the manifest
   (`/share`) and the append route; captures made offline wait in `localStorage` per account.
+- **Out of reach.** Every request goes through `request` in `lib/api/client.ts`, which tells three
+  cases apart: no answer, an answer of the server (also an error with its code), and a page that
+  something in between sent in its place (a success that is not JSON). The first and the last
+  count as offline (`lib/state/connectivity.svelte.ts`). At the start, `/api/auth/me` decides
+  whether someone is signed in. When it or `/api/auth/methods` gets no answer of the server, the
+  sign-in page says so and offers a reload, because the page can come from the service worker's
+  cache while the server cannot be reached.
 
 ## Security
 

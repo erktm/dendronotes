@@ -28,7 +28,7 @@ paths:
   /readyz:
     get:
       summary: Readiness probe
-      description: 503 while starting, while shutting down, or when the soma is unreachable.
+      description: 503 while starting, while shutting down, or when the account database or the somas folder is unreachable.
       security: []
       responses:
         "200":

@@ -21,6 +21,10 @@ Whatever the way, dendronotes needs:
 - for anything beyond your own computer: **HTTPS** in front (a reverse proxy, ingress or
   gateway) and `DENDRONOTES_PUBLIC_URL` set to the address people use.
 
+Then follow what you need: [reverse proxy](#reverse-proxy), [e-mail](#e-mail),
+[backups, monitoring and upgrades](#operation), and [troubleshooting](#troubleshooting) when
+something does not work.
+
 All settings are `DENDRONOTES_*` environment variables, listed in the
 [README](../README.md#configuration). Signing in through Keycloak or Active Directory is
 described in [authentication](authentication.md).
@@ -31,7 +35,8 @@ Releases provide binaries for Linux and macOS on amd64 and arm64, with a `checks
 software bill of materials. They need nothing else: no runtime, no database server.
 
 ```bash
-VERSION=0.1.0
+# the newest release; or set a version from the releases page yourself
+VERSION=$(curl -s https://api.github.com/repos/erktm/dendronotes/releases/latest | sed -n 's/.*"tag_name": "v\(.*\)".*/\1/p')
 curl -LO https://github.com/erktm/dendronotes/releases/download/v$VERSION/dendronotes_${VERSION}_linux_amd64.tar.gz
 curl -LO https://github.com/erktm/dendronotes/releases/download/v$VERSION/checksums.txt
 sha256sum --check --ignore-missing checksums.txt
@@ -57,8 +62,8 @@ Then open <http://localhost:8080> and sign in as `admin` with that password. On 
 downloaded binary is quarantined; allow it once with `xattr -d com.apple.quarantine
 dendronotes`.
 
-An existing folder of Markdown files, for example one you use with Obsidian, becomes the admin's first soma
-with `DENDRONOTES_SOMA_DIR=/path/to/notes`; the files stay where they are.
+An existing folder of Markdown files, for example one you use with Obsidian, becomes the admin's
+first soma with `DENDRONOTES_SOMA_DIR=/path/to/notes`; the files stay where they are.
 
 ### As a service (systemd)
 
@@ -113,20 +118,24 @@ docker run -d --name dendronotes -p 8080:8080 \
   -v "$PWD/somas:/somas" -v dendronotes-data:/data \
   -v "$PWD/admin-password:/run/secrets/admin-password:ro" \
   -e DENDRONOTES_ADMIN_PASSWORD_FILE=/run/secrets/admin-password \
-  ghcr.io/erktm/dendronotes:0.1.0
+  ghcr.io/erktm/dendronotes:latest
 ```
 
 `/somas` holds the notes (one folder per soma), `/data` the account database `state.db`, the
 histories and the search indexes. Instead of a password file you can pass a hash:
-`docker run --rm -it ghcr.io/erktm/dendronotes:0.1.0 hash-password` prints one for
+`docker run --rm -it ghcr.io/erktm/dendronotes:latest hash-password` prints one for
 `DENDRONOTES_ADMIN_PASSWORD_HASH`.
+
+`latest` is the newest release. To decide yourself when to upgrade, name a version instead, for
+example `ghcr.io/erktm/dendronotes:0.7.2`; the
+[releases](https://github.com/erktm/dendronotes/releases) list them all.
 
 ### Docker Compose
 
 ```yaml
 services:
   dendronotes:
-    image: ghcr.io/erktm/dendronotes:0.1.0
+    image: ghcr.io/erktm/dendronotes:latest   # or a fixed version
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -157,9 +166,12 @@ The chart lives in [`deploy/helm/dendronotes`](../deploy/helm/dendronotes) and i
 with every release:
 
 ```bash
-helm install dendronotes oci://ghcr.io/erktm/charts/dendronotes --version 0.1.0 \
+helm install dendronotes oci://ghcr.io/erktm/charts/dendronotes \
   --namespace dendronotes --create-namespace -f my-values.yaml
 ```
+
+This takes the newest chart; `--version` picks a certain one. The chart has the same version as
+the image it installs.
 
 It creates a Deployment `dendronotes` (one pod, `Recreate`, because dendronotes is the only writer of
 its files), a Service, the PersistentVolumeClaims `dendronotes-somas` and `dendronotes-data`
@@ -307,19 +319,6 @@ auth:
 The relay must accept the sender: confirm the address or the whole domain at your provider and
 publish its SPF and DKIM records in DNS, otherwise the messages are refused or end up as spam.
 
-### Sign-up
-
-With `DENDRONOTES_SIGNUP=true` the sign-in page offers "Create an account": people choose a
-user name, e-mail address and password, and the account exists once they open the link from
-the confirmation e-mail (it works for 24 hours). It needs the e-mail settings above and password sign-in for everyone.
-`DENDRONOTES_SIGNUP_DOMAINS` limits it to some e-mail domains, comma-separated:
-
-```bash
-DENDRONOTES_SIGNUP=true
-DENDRONOTES_SIGNUP_DOMAINS=example.org,team.example
-```
-
-With Helm, both go into `config`.
 Other relays work the same way; `DENDRONOTES_SMTP_TLS=tls` is for implicit TLS (port 465),
 `none` only for a relay without a password in your own network. Every message asks Mailjet not
 to track opens and clicks (`X-Mailjet-TrackOpen: 0`, `X-Mailjet-TrackClick: 0`), so links reach
@@ -328,18 +327,37 @@ DMARC record (for example `_dmarc` TXT `v=DMARC1; p=none`).
 
 Messages wait in an outbox in `state.db` until the relay took them; failed attempts are
 repeated after 1, 5 and 30 minutes, then hourly, and given up after a day (or at once when the
-relay refuses a recipient for good). Sent messages are deleted. *Admin → Server → E-mail* shows
-the relay, the waiting messages and the last error, and sends a test e-mail to your own address.
+relay refuses a recipient for good). Sent messages are deleted. *Administration → Server →
+E-mail* shows the relay, the waiting messages and the last error, and sends a test e-mail to your
+own address.
 Everyone chooses in the profile which notifications they also get by e-mail; security notices
 always go out. `DENDRONOTES_MAIL_DIGEST_DELAY` (10 minutes) sets how long a mention may stay
 unread before it is mailed.
 
+### Sign-up
+
+With `DENDRONOTES_SIGNUP=true` the sign-in page offers "Create an account": people choose a
+user name, e-mail address and password, and the account exists once they open the link from
+the confirmation e-mail (it works for 24 hours). It needs the e-mail settings above and password
+sign-in for everyone; details are in
+[authentication](authentication.md#further-accounts-and-sign-up).
+`DENDRONOTES_SIGNUP_DOMAINS` limits it to some e-mail domains, comma-separated:
+
+```bash
+DENDRONOTES_SIGNUP=true
+DENDRONOTES_SIGNUP_DOMAINS=example.org,team.example
+```
+
+With Helm, both go into `config`.
+
 ## Operation
 
-**Backups** need both: the somas directory and what in `/data` is not a cache, namely `state.db`
+### Backups
+
+Backups need both: the somas directory and what in `/data` is not a cache, namely `state.db`
 (accounts, shares, groups, profile pictures, the trash records) and the note histories in
 `/data/history/`. The indexes in `/data/index` are caches and can be left out. The databases
-are written while running, so copy them consistently: *Admin → Server → Download backup*, or
+are written while running, so copy them consistently: *Administration → Server → Download backup*, or
 
 ```bash
 docker exec dendronotes dendronotes backup /data/backup-$(date +%F).zip
@@ -349,18 +367,19 @@ Both make a ZIP of consistent copies while dendronotes keeps running. The somas 
 plain files: back it up as such (or use volume snapshots for everything). The Helm chart does
 both every night with [`backup.enabled`](#nightly-backups).
 
-To restore, stop dendronotes. In `/data` delete `state.db` together with `state.db-wal` and
+**To restore**, stop dendronotes. In `/data` delete `state.db` together with `state.db-wal` and
 `state.db-shm`, the folder `history` and the folder `index`, then unpack the ZIP into `/data`
 (`manifest.json` only describes the backup and can go) and the somas into the somas directory.
 A leftover `-wal` file belongs to the old database and must not meet the restored one; the
 search indexes rebuild on start. On Kubernetes, scale the Deployment to 0 and do this in a
 helper pod that mounts the volumes and runs as UID 65532.
 
-Before a new release changes the database format,
-dendronotes copies `state.db` to `state.db.v<n>.bak`; it refuses to open a database written by
-a newer release.
+Before a new release changes the database format, dendronotes copies `state.db` to
+`state.db.v<n>.bak`; it refuses to open a database written by a newer release.
 
-**Monitoring.** With `DENDRONOTES_METRICS_PORT` (e.g. `9090`) dendronotes serves Prometheus
+### Monitoring
+
+With `DENDRONOTES_METRICS_PORT` (e.g. `9090`) dendronotes serves Prometheus
 metrics on that port. It serves only `/metrics`, nothing else; keep the port internal (a separate
 container port, not routed through the ingress): requests by route pattern, method and status
 with durations, sign-ins by way and result, accounts, sessions, somas, open somas, live
@@ -368,7 +387,9 @@ connections, notes being edited, disk usage, whether the OpenID Connect provider
 directory answer, the last directory sync, and Go runtime figures. Note paths never become
 labels.
 
-**Locked out?** `dendronotes reset-password [user]` sets a new password for a local account
+### Locked out
+
+`dendronotes reset-password [user]` sets a new password for a local account
 (by default the admin account), enables it, turns off its two-factor sign-in and ends its
 sessions, also while the server runs:
 
@@ -376,14 +397,68 @@ sessions, also while the server runs:
 docker exec -it dendronotes dendronotes reset-password
 ```
 
-**Health.** `/healthz` answers while the process runs (liveness), `/readyz` only when the
+### Health
+
+`/healthz` answers while the process runs (liveness), `/readyz` only when the
 account database and the somas folder are reachable (readiness; 503 while starting or shutting
 down). The container image uses `dendronotes healthcheck`.
 
-**Upgrading.** Replace the binary or the image tag (`helm upgrade` with the new chart version)
+### Upgrading
+
+Replace the binary or the image tag (`helm upgrade` with the new chart version)
 and start again; there is one process, so expect a few seconds without service. Database
 changes migrate on start after a backup copy (`state.db.v<n>.bak`); the search indexes rebuild
 themselves when their format changes.
+
+### Search index and changes on disk
+
+dendronotes keeps a search index per soma in `$DENDRONOTES_DATA_DIR/index/<soma id>/index.db`
+(SQLite with FTS5, compiled into the binary, no extra service). It is a cache: delete it at
+any time and it is rebuilt from the soma the next time the soma is opened, as it is when its
+format changes or the file is damaged. Somas are opened on first use and closed after 30
+minutes without connected browsers.
+
+Changes on disk are picked up through file system events (inotify on Linux). Every
+`DENDRONOTES_RESCAN_INTERVAL` (default 5 minutes) the whole soma is compared as well, which
+covers file systems without events, such as some network volumes. A very large soma may need
+a higher inotify limit on the host (`fs.inotify.max_user_watches`); without it, changes are
+still found by the rescans.
+
+## Troubleshooting
+
+**The sign-in page says "Can't reach the server".** The page itself may come from the browser's
+cache (dendronotes works offline), so it can open although the server is out of reach. Open
+`https://notes.example.org/api/auth/methods` with your address in the same browser; this answer
+is never kept:
+
+| You see | Meaning |
+|---------|---------|
+| JSON such as `{"mode":"local","local":true,…}` | The server can be reached again. Reload the sign-in page. |
+| A page of someone else (blocked, sign in to the network) | A network filter, a proxy or a public Wi-Fi answers in place of the server. Only whoever runs it can let the address through. |
+| An error of the browser, or nothing | The name does not resolve, the network blocks the address, or the proxy in front of dendronotes is down. |
+| `502`, `503` or `504` | The proxy runs but does not reach dendronotes: check the process or pod and its log. |
+
+If it fails in one network only, compare with another one, for example a phone's mobile data. A
+request that is missing in the access log of dendronotes and of the proxy in front never got
+there.
+
+**The button for single sign-on is missing**, but the password form shows. Then the server
+answered and offers no provider: `DENDRONOTES_OIDC_ISSUER` is not set for the running process, or
+`DENDRONOTES_AUTH_MODE` is `proxy`. The field `sso` in the answer above names the provider when it
+is configured; *Administration → Server* shows the effective configuration and whether the
+provider can be reached.
+
+**The status keeps switching to "Connecting".** Something ends the live updates early, mostly a
+request timeout of the gateway; see [reverse proxy](#reverse-proxy).
+
+**Changes made on disk show up late.** File system events do not arrive (a network volume, or the
+inotify limit); the comparison every `DENDRONOTES_RESCAN_INTERVAL` finds them. See
+[search index and changes on disk](#search-index-and-changes-on-disk).
+
+**E-mails do not arrive.** *Administration → Server* shows the relay, the waiting messages and the
+last error, and sends a test e-mail; see [e-mail](#e-mail).
+
+**Nobody can sign in as admin.** See [locked out](#locked-out).
 
 ## Building from source
 

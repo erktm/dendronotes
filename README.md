@@ -29,11 +29,11 @@ Kubernetes, also in an air gap.
   follow renamed notes.
 - **Editing together**: everyone in a note sees the others' changes and cursors at once;
   changes made on disk (Obsidian, git, a sync tool) are taken over live.
-- **Drawings**: shapes from rectangles to cylinders, stars and clouds, turned to any angle,
-  arrows that stick to shapes and run straight, curved or at right angles through points you
-  set, with labels you can move and turn, text, freehand strokes and built-in icons
-  for project management, software, cloud and networking, plus icon packs (ZIP) in sections per
-  soma and for the whole server; embedded in notes, downloadable as SVG or PNG.
+- **Drawings**: shapes, text, freehand strokes and built-in icons for project management,
+  software, cloud and networking, turned to any angle; arrows that stick to shapes and run
+  straight, curved or at right angles, with labels you can move and turn; frames, groups, and
+  icon packs (ZIP) per soma and for the whole server. Embedded in notes, downloadable as SVG or
+  PNG.
 - **File tree** with several entries moved or deleted at once, folders sorted by name, date or
   by hand for everyone, and whole folders dropped in from the computer.
 - **Links** to notes and drawings that keep working when they move, for people in the soma or
@@ -60,9 +60,12 @@ Kubernetes, also in an air gap.
   five roles; sign-in with passwords (optionally with two-factor codes from an authenticator
   app), Keycloak or another OpenID Connect provider, Active Directory / LDAP, or an
   authenticating proxy; personal API tokens.
+- **Offline reading and quick capture**: installed as an app, dendronotes keeps the notes opened
+  lately readable without a connection, and takes text and links shared from other apps into an
+  inbox note.
 - **Operation**: administration area, audit log, backups while running (nightly with the Helm
-  chart), Prometheus metrics,
-  reproducible images, SBOM and vulnerability statements with every release.
+  chart), Prometheus metrics, reproducible images, SBOM and vulnerability statements with every
+  release.
 
 ## Screenshots
 
@@ -137,12 +140,13 @@ Open <http://localhost:8080> and sign in as `admin` with the password in `admin-
 
 ## Documentation
 
-- [User guide](docs/guide.md): notes, synapses, drawings, search, comments, history, sharing,
-  administration
+- [User guide](docs/guide.md): notes, synapses, tasks, drawings, search, working together,
+  offline reading, administration, shortcuts
 - [Installation and operation](docs/installation.md): binary, container, Helm, reverse proxy,
-  backups, monitoring, upgrades, air gap
-- [Authentication](docs/authentication.md): passwords, Keycloak / OpenID Connect, Active
-  Directory / LDAP, authenticating proxy
+  e-mail, backups, monitoring, upgrades, [troubleshooting](docs/installation.md#troubleshooting),
+  air gap
+- [Authentication](docs/authentication.md): passwords, two-factor sign-in, Keycloak / OpenID
+  Connect, Active Directory / LDAP, authenticating proxy, the sign-in page
 - [Architecture](docs/architecture.md): parts, data, request flow, editing together, decisions
 - [Security](docs/security.md): design, supply chain, SBOM and VEX; reporting in
   [SECURITY.md](SECURITY.md)

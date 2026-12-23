@@ -1,8 +1,26 @@
 # User guide
 
-How to work with dendronotes: notes, synapses, drawings, sharing and the administration. For
-installing and running it see [installation](installation.md); for signing in with Keycloak or
-Active Directory see [authentication](authentication.md).
+How to work with dendronotes: notes, synapses, tasks, drawings, sharing and the administration.
+For installing and running it see [installation](installation.md); for signing in with Keycloak
+or Active Directory see [authentication](authentication.md).
+
+- [Vocabulary](#vocabulary)
+- [Writing notes](#writing-notes): edit and read, [properties](#properties), code, diagrams, export
+- [Synapses](#synapses): connecting notes, unlinked mentions, renaming
+- [Tasks and calendar](#tasks-and-calendar)
+- [Finding notes](#finding-notes): search, tags, quick switcher, graph
+- [Files and folders](#files-and-folders): file tree, attachments, copying, trash
+- [Templates and daily notes](#templates-and-daily-notes)
+- [Drawings](#drawings): shapes, lines, turning, frames, icons
+- [Working together](#working-together): editing at once, history, comments, links
+- [Quick capture and offline reading](#quick-capture-and-offline-reading)
+- [Accounts, somas and administration](#accounts-somas-and-administration)
+- [Settings and designs](#settings-and-designs)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+
+New to dendronotes? The **tutorials** in the app (the book above the settings in the left rail) are
+short step-by-step guides to the essentials: the first note, synapses, tasks, the file tree,
+drawings, working together, links, search and export, and a Markdown cheat sheet.
 
 ## Vocabulary
 
@@ -14,7 +32,8 @@ Active Directory see [authentication](authentication.md).
 | backlinks   | The synapses pointing *to* a note ("Incoming synapses").                         |
 
 Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax is the usual
-`[[Note]]`, `[[Note|Alias]]` and `[[Note#Heading]]`. A folder you use with Obsidian can be opened as a soma.
+`[[Note]]`, `[[Note|Alias]]` and `[[Note#Heading]]`. A folder you use with Obsidian can be opened
+as a soma.
 
 ## Writing notes
 
@@ -25,21 +44,6 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   you need not know the syntax; Shift with a right-click keeps the browser's own menu.
 - **Title.** The note's name stands above the text. Editing it renames the note; synapses to
   it follow when the setting for that is on.
-- **Properties.** The front matter at the top of a note (the YAML between two `---` lines, as
-  Obsidian writes it) shows as a form below the title, in the editor and in the reading view.
-  Each field fits its value: text, a number, a checkbox, a date, a date with a time, or a list,
-  shown as chips (`tags` and `aliases` among them; Enter adds an item, Backspace in the empty
-  field removes the last one, and a tag opens the search for it). The icon in front of a
-  property changes its type, its name can be edited to rename it, × removes it, and "Add
-  property" adds one; in a note without front matter it is in the right-click menu of the
-  editor. Every change edits the note's text exactly where that property is: the order,
-  quotes and comments of everything else stay as they are, others editing the note see it at
-  once, and ⌘Z / Ctrl+Z undoes it. "Show as YAML" (or the setting "Show properties as YAML")
-  shows the front matter as text again. YAML the form cannot read safely (anchors, tags,
-  quoted text over several lines, a key used twice) always stays text, and a value the form
-  cannot hold, such as a nested map, appears as YAML in its row. Viewers and read-only notes
-  see the form without changing it. Nothing is written but the front matter itself, so notes
-  stay compatible with Obsidian.
 - **Code.** Code blocks name their language after the opening fence (` ```go `, ` ```python `)
   and are highlighted in the editor and the reading view.
 - **Diagrams.** A code block in the language `mermaid` is drawn as a diagram: flowcharts,
@@ -52,14 +56,69 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   diagram (`style`, `classDef`, a theme) are left out. Labels are plain text without HTML,
   and `click` links in a diagram do nothing. A Gantt chart over many months may crowd its
   dates: `axisFormat %b` and `tickInterval 1month` in the chart thin them out.
+- **Embedded notes.** `![[Note]]` shows another note inside this one in the reading view,
+  `![[Note#Heading]]` only that section (up to three levels deep).
+- **Saving.** The server writes a note about a second after typing stops, at the latest every
+  five seconds while typing goes on ("Saving …", then "Saved"); ⌘S / Ctrl+S saves at once.
+  Files keep their line breaks (also Windows-style) and a byte order mark. Without a
+  connection, the status says so, the changes stay in the tab and are sent as soon as the
+  connection is back, also if the server restarted meanwhile: they are merged into the current
+  text.
 - **Export.** The download button in the top bar saves the note as Markdown with its title, or
   prints it ("Print or save as PDF"): the title and the reading view on white paper.
+
+### Properties
+
+The front matter at the top of a note (the YAML between two `---` lines, as Obsidian writes it)
+shows as a form below the title, in the editor and in the reading view.
+
+- **Fields.** Each field fits its value: text, a number, a checkbox, a date, a date with a time,
+  or a list shown as chips (`tags` and `aliases` among them). In a list Enter adds an item and
+  Backspace in the empty field removes the last one; a click on a tag opens the search for it.
+- **Changing properties.** The icon in front of a property changes its type, its name can be
+  edited to rename it, × removes it, and "Add property" adds one. In a note without front matter
+  "Add property" is in the right-click menu of the editor.
+- **What is written.** Every change edits the note's text exactly where that property is: the
+  order, quotes and comments of everything else stay as they are, others editing the note see it
+  at once, and ⌘Z / Ctrl+Z undoes it. Nothing but the front matter is written, so notes stay
+  compatible with Obsidian.
+- **As text.** "Show as YAML" (or the setting "Show properties as YAML") shows the front matter
+  as text. YAML the form cannot read safely (anchors, tags, quoted text over several lines, a key
+  used twice) always stays text, and a value the form cannot hold, such as a nested map, appears
+  as YAML in its row.
+
+Viewers, and everyone in read-only notes, see the form without changing it.
+
+## Synapses
+
 - **Synapses.** Type `[[` for suggestions from the soma, and `[[Note#` for the headings of
   that note (`[[#` for this note's own). Click a synapse to open the note;
   in the editor, on the line you are editing, hold ⌘ / Ctrl while clicking. A synapse whose
   note does not exist yet is shown dashed; clicking it creates the note next to the current
   one (or at the path given, e.g. `[[Projects/Idea]]`). Markdown links to notes, such as
   `[Text](Other.md)`, are synapses too.
+- **Details panel** (on wide screens). Outline of the note, its synapses, and the
+  **incoming synapses**: every note that connects here, with the line it does so in.
+- **Unlinked mentions.** Below the incoming synapses, the details panel lists the notes that
+  name this note as plain text without a synapse to it: its title, or one of the aliases in its
+  front matter (`aliases: [Beds, North bed]`). Whole words count, regardless of case; text in
+  code, in synapses and links, in HTML, in tags and in a note's front matter does not. Each
+  mention shows its line; a click opens the note there. **Link** (for everyone who may change
+  notes) turns that one mention into a synapse: `[[Garden plan]]`, or `[[Garden plan|garden
+  plan]]` where the text is written differently, so the note reads as before. Where the name
+  alone would lead to another note of the same name, the folder is added
+  (`[[Projects/Garden plan]]`); in a table row, where `|` would split the cell, it becomes a
+  Markdown link. If the line has changed since the list was loaded, nothing is written and the
+  list is loaded again. The note then appears under the incoming synapses, and its history
+  keeps the change ("Mentions turned into synapses").
+- **Renaming and moving.** Synapses in other notes are rewritten so they keep pointing to the
+  renamed or moved note (Markdown links included), and so are embeds and links to renamed or
+  moved attachments (`![[photo.png]]`, `![](photo.png)`, `[report](report.pdf)`), unless
+  switched off in the settings. A note that was changed by someone else in that moment is left
+  alone and reported.
+
+## Tasks and calendar
+
 - **Tasks.** `- [ ] something` in a note is a checkbox (right-click › Task), `- [x]` a ticked
   one. A checkbox counts as a task when it carries `#task` or a due date, so that a shopping
   list stays a shopping list: `- [ ] Call the plumber #task`, `- [ ] Pay the rent 📅 2026-12-24`.
@@ -86,32 +145,26 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   its line. *Show done* adds finished tasks, and the filter works like the one in the task list.
   Today's day view also lists what is overdue. The browser remembers the view you chose. On a
   phone the month shows dots and the week becomes a list.
-- **Details panel** (on wide screens). Outline of the note, its synapses, and the
-  **incoming synapses**: every note that connects here, with the line it does so in.
-- **Unlinked mentions.** Below the incoming synapses, the details panel lists the notes that
-  name this note as plain text without a synapse to it: its title, or one of the aliases in its
-  front matter (`aliases: [Beds, North bed]`). Whole words count, regardless of case; text in
-  code, in synapses and links, in HTML, in tags and in a note's front matter does not. Each
-  mention shows its line; a click opens the note there. **Link** (for everyone who may change
-  notes) turns that one mention into a synapse: `[[Garden plan]]`, or `[[Garden plan|garden
-  plan]]` where the text is written differently, so the note reads as before. Where the name
-  alone would lead to another note of the same name, the folder is added
-  (`[[Projects/Garden plan]]`); in a table row, where `|` would split the cell, it becomes a
-  Markdown link. If the line has changed since the list was loaded, nothing is written and the
-  list is loaded again. The note then appears under the incoming synapses, and its history
-  keeps the change ("Mentions turned into synapses").
+- **Reminders.** With e-mail set up on the server, the profile offers a morning e-mail about tasks
+  due soon or overdue (see [E-mail](#e-mail)).
+
+## Finding notes
+
+- **Quick switcher** (⌘O / Ctrl+O). Type a part of a note's name and open it with Enter; Shift+Enter
+  creates a note with that name. It also offers today's daily note and the calendar.
 - **Search** (⌘⇧F / Ctrl+Shift+F, or the magnifier in the left rail). Words match their
   beginning, `"quoted text"` an exact phrase and `#tag` a tag, including nested tags such as
   `#garden/beds`; case and accents are ignored. A result opens the note at the matching line.
   With an empty search field, the panel lists all tags.
 - **Tags.** `#tag` anywhere in the text (not in code) or a `tags:` list in the front matter.
-- **Tasks.** `- [ ] something` in any note is a task, `- [x]` a finished one. The tasks button
-  in the rail lists the tasks of all notes, open, done or all, grouped by when they are due
-  (overdue, today, the next 3 days, later, no date) or by note. A due date is written the way
-  Obsidian's Tasks plugin does, `📅 2026-12-24`, or as `[due:: 2026-12-24]`. The filter finds
-  words and `#tags` (`#garden` also finds `#garden/beds`). A click on a task opens its note at
-  that line; its box ticks it right there, also while the note is open somewhere. A task that
-  changed in the meantime is not ticked; the list is loaded again instead.
+- **Graph** (⌘⇧G / Ctrl+Shift+G, or the graph button in the left rail). All notes as
+  nodes, synapses as lines, sized by their number of synapses; unresolved synapses point to
+  dashed nodes. Hover a note to see its neighborhood, click to open it, drag to arrange, scroll
+  or use the buttons to zoom. "Around …" shows only the neighborhood of the note opened last,
+  one to three steps deep; notes without synapses and unresolved synapses can be hidden.
+
+## Files and folders
+
 - **File tree.** Drag entries onto a folder to move them. ⌘-click (Ctrl-click) picks several
   entries and Shift-click a range; the bar above the tree moves them to another folder or
   deletes them together, and dragging one of them takes them all along. The sort button above
@@ -119,6 +172,39 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   themselves (the browser remembers it per soma). Sorted by hand, drag entries into place: that
   order is the same for everyone in the soma and comes back whenever you sort by hand again.
   Folders always come first.
+- **Attachments.** Paste an image or drop files into the editor: they are uploaded next to the
+  note and embedded as `![[photo.png]]`. Files dropped on a folder in the tree (or picked with
+  the upload button) go into that folder; whole folders from the Finder or Explorer arrive
+  with everything in them. Embeds show images (`![[photo.png|300]]` sets the
+  width), audio and video players; other files, such as PDFs, become links that open them.
+  Standard Markdown works too: `![alt](photo.png)`, `[report](report.pdf)`. Clicking a file in
+  the tree shows it with its size and a download button. Images from other hosts are never
+  loaded.
+- **What can be uploaded.** Images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG), PDF, audio (MP3,
+  WAV, Ogg, FLAC, M4A), video (MP4, WebM, MOV), text (Markdown, TXT, CSV, JSON) and zip files, up
+  to `DENDRONOTES_MAX_UPLOAD_MB` (25 MB). The content must match the extension.
+- **Copying to a soma.** *Copy to soma …* in the menu of an entry in the tree copies a note, a
+  drawing, any other file or a whole folder into a folder of a soma where you may create entries
+  (contributor or more), the open soma included; seeing the original is enough. A taken name
+  gets a number, inside a copied folder everything keeps its name. The copy starts fresh:
+  comments, links and earlier versions stay with the original, and synapses are resolved in the
+  new soma. Files that soma would not take as an upload (other file types, broken drawings)
+  stay behind and are named. A copy holds at most 5000 entries and 512 MB. A single note can
+  bring the pictures and files it shows or links to: those in its folder keep their place
+  relative to it, so its links keep working, the others go next to it.
+- **Trash** (the bin at the bottom of the sidebar, for everyone who may delete). Deleted files
+  and folders wait in the soma's `.trash` folder (the same place Obsidian uses) with who
+  deleted them, when and from where. Restore puts them back where they were (missing folders
+  are created again, an occupied name gets a " (n)" suffix); the owner can also delete single
+  entries or everything for good, which takes their history along. After
+  `DENDRONOTES_TRASH_DAYS` (7 days) entries are deleted for good on their own; for files put
+  into the trash elsewhere, counted from when dendronotes first sees them. Deleted somas are not
+  affected; admins restore or delete them.
+- **Download as ZIP** (soma switcher). All visible notes, files and folders of the soma as they
+  are now; hidden folders such as `.trash` and `.obsidian` stay out.
+
+## Templates and daily notes
+
 - **Templates.** Notes in the soma's templates folder (`Templates/` unless an editor chose
   another one in the settings) are templates. "New note from template …" behind the arrow next
   to the `+` at the top of the file tree, or in a folder's context menu, lists them; pick one,
@@ -144,116 +230,121 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   the soma; editors change them. They follow a folder or template renamed in dendronotes.
   Obsidian keeps its own settings for these in `.obsidian`: set the same folder and format in
   both to share daily notes and templates.
-- **Attachments.** Paste an image or drop files into the editor: they are uploaded next to the
-  note and embedded as `![[photo.png]]`. Files dropped on a folder in the tree (or picked with
-  the upload button) go into that folder; whole folders from the Finder or Explorer arrive
-  with everything in them. Embeds show images (`![[photo.png|300]]` sets the
-  width), audio and video players; other files, such as PDFs, become links that open them.
-  Standard Markdown works too: `![alt](photo.png)`, `[report](report.pdf)`. Clicking a file in
-  the tree shows it with its size and a download button. Images from other hosts are never
-  loaded.
-- **Drawings.** Simple diagrams and sketches: "New drawing" behind the arrow next to the `+` at
-  the top of the file tree (or in the tree's context menu), or the drawing button in the top bar
-  while editing, which puts a new drawing next to the note, embeds it at the cursor
-  (`![[Drawing 2026-11-10 1530.drawing.svg]]`) and opens it. To show an existing drawing in a
-  note, type `![[` and pick it from the suggestions (they list drawings and images), or copy the
-  line from "Embed in a note" in the drawing editor. The editor has
-  rectangles, ellipses, diamonds, lines and arrows, a pen, text, and icons; the button below the
-  diamond opens more shapes: triangle, hexagon, parallelogram, cylinder, star and cloud (triangles
-  and parallelograms can be flipped in the properties). Double-click a shape to write in it. The
-  ends of lines and arrows stick to shapes, text and icons and follow them when they move: an end
-  dropped near the middle turns to face the other end, an end dropped anywhere else stays at that
-  spot of the outline. With the line or arrow tool, an element under the pointer already shows
-  where a line would stick: a dot on the outline at that spot, or a ring in the middle when the
-  end will turn to face the other end. Lines and arrows run straight, as a curve or at right
-  angles (*Course* in the properties), and their course can be set freely: a selected line shows
-  its points, which can be dragged; dragging one of the small dots between two points puts in a
-  new one, and a double-click on a point takes it out. A curve without points of its own bows
-  gently; right angles find their own way until one of their pieces is dragged across, and a
-  double-click on a piece lets them find it again. Dragging a line that sticks to elements bends
-  it while its ends stay where they are; an end comes loose when it is dragged itself. The label
-  of a line can be dragged along the line and away from it, and keeps that place when the line
-  changes. Shapes, text, icons and pictures turn with the round handle above the selection
-  (several selected elements turn together around their middle), the label of a line with the
-  round handle above the label; Shift turns in steps of 15°, and on the way an angle settles on
-  the right angles (a label also along its line). *Angle* in the properties sets the angle by
-  the degree or turns by 90°. Lines stick to the outline as it is turned. Frames stay upright.
-  Icons fill their box, and lines stick to what is drawn of them. Where elements lie close or on top of each other, a second click on the
-  selected one selects the next one underneath. Several selected elements line up along their
-  left, right, top or bottom edges or their middles, and spread out with equal gaps ("Arrange"
-  in the properties, or the keys below); arrows stay on their elements. Grouped elements are
-  picked, moved and resized as one: a double-click goes into a group to pick what lies in it
-  (groups can hold groups), Escape comes back out. A locked element is passed by when clicking,
-  dragging a selection box or selecting all, so a background or a finished part stays where it
-  is; a right-click on it unlocks it, and "Unlock all" in the properties unlocks every one. A
-  **frame** (the tool below the text, or "Put in a frame" for the selection) is a container
-  with a title along its top, such as "Kubernetes cluster" or "VLAN 20": what is drawn in it or
+
+## Drawings
+
+Simple diagrams and sketches, each in a file of its own (`Name.drawing.svg`): a plain SVG that
+any image viewer shows, with the editable drawing stored inside it. For Obsidian, git or a sync
+tool it is an ordinary attachment.
+
+- **A new drawing**: "New drawing" behind the arrow next to the `+` at the top of the file tree
+  (or in the tree's context menu). The drawing button in the top bar while editing puts a new
+  drawing next to the note, embeds it at the cursor (`![[Drawing 2026-11-10 1530.drawing.svg]]`)
+  and opens it.
+- **An existing drawing in a note**: type `![[` and pick it from the suggestions (they list
+  drawings and images), or copy the line from "Embed in a note" in the drawing editor.
+- **In a note** drawings show in place. A click opens the editor (readers get a large view,
+  everyone has the button in the corner), and in the editor the handle at the corner sets the
+  width (`|600`).
+- **Saving.** Changes save about a second after the last one; "Done" goes back to the note. If
+  someone else saved the drawing meanwhile, you choose whose version stays.
+- **In the graph** drawings are small squares, joined by dotted lines to the notes that embed
+  them. Embeds are not synapses; the "Drawings" switch hides them.
+
+### Shapes, text and colors
+
+The editor has rectangles, ellipses, diamonds, lines and arrows, a pen, text, and icons. The
+button below the diamond opens more shapes: triangle, hexagon, parallelogram, cylinder, star and
+cloud (triangles and parallelograms can be flipped in the properties). Double-click a shape to
+write in it. Colors come from fixed slots that suit every design, light and dark; strokes can be
+switched to a sketchy look per drawing.
+
+### Lines and arrows
+
+- **Sticking to elements.** The ends of lines and arrows stick to shapes, text and icons and
+  follow them when they move. An end dropped near the middle turns to face the other end; an end
+  dropped anywhere else stays at that spot of the outline. With the line or arrow tool, the
+  element under the pointer already shows where a line would stick: a dot on the outline at that
+  spot, or a ring in the middle when the end will turn to face the other end.
+- **Course.** Lines run straight, as a curve or at right angles (*Course* in the properties). A
+  curve without points of its own bows gently; right angles find their own way.
+- **Points.** A selected line shows its points, which can be dragged. Dragging one of the small
+  dots between two points puts in a new one, and a double-click on a point takes it out. At right
+  angles, drag a piece across to place it yourself; a double-click on a piece lets the line find
+  its own way again.
+- **Moving a line.** Dragging a line that sticks to elements bends it while its ends stay where
+  they are; an end comes loose when it is dragged itself.
+- **Label.** The label of a line can be dragged along the line and away from it, and keeps that
+  place when the line changes.
+
+### Turning
+
+Shapes, text, icons and pictures turn with the round handle above the selection; several selected
+elements turn together around their middle. The label of a line has a round handle of its own
+above the label. Shift turns in steps of 15°, and on the way an angle settles on the right angles
+(a label also along its line). *Angle* in the properties sets the angle by the degree or turns by
+90°. Lines stick to the outline as it is turned. Frames stay upright.
+
+### Selecting, arranging and grouping
+
+- **Elements close together.** Where elements lie close or on top of each other, a second click
+  on the selected one selects the next one underneath.
+- **Arrange.** Several selected elements line up along their left, right, top or bottom edges or
+  their middles, and spread out with equal gaps ("Arrange" in the properties, or the
+  [keys](#in-the-drawing-editor)); arrows stay on their elements.
+- **Groups.** Grouped elements are picked, moved and resized as one. A double-click goes into a
+  group to pick what lies in it (groups can hold groups), Escape comes back out.
+- **Locks.** A locked element is passed by when clicking, dragging a selection box or selecting
+  all, so a background or a finished part stays where it is. A right-click on it unlocks it, and
+  "Unlock all" in the properties unlocks every one.
+- **Frames** (the tool below the text, or "Put in a frame" for the selection) are containers with
+  a title along the top, such as "Kubernetes cluster" or "VLAN 20". What is drawn in a frame or
   dropped into it belongs to it and moves along with it, and what is dragged out leaves it.
   Frames can lie in frames. Deleting, copying or reordering a frame takes what is in it along;
-  "Remove frame, keep contents" in the right-click menu removes only the frame. Colors come
-  from fixed slots that suit every
-  palette, light and dark; strokes can be switched to a sketchy look per drawing. Changes save
-  about a second after the last one ("Done" goes back to the note); if someone else saved the
-  drawing meanwhile, you choose whose version stays. In a note, drawings show in place: a click
-  opens the editor (readers get a large view, everyone has the button in the corner), and in
-  the editor the handle at the corner sets the width (`|600`). A drawing is a plain SVG file
-  that any image viewer shows, with the editable drawing stored inside it, so it is also an
-  ordinary attachment for Obsidian, git or a sync tool. The graph shows drawings as small
-  squares, joined by dotted lines to the notes that embed them (embeds are not synapses; the
-  "Drawings" switch hides them).
-- **Icons for drawings** (the picture button in the drawing editor). dendronotes brings 79 line
-  icons of its own for project management, software development, cloud and networking; they take
-  the line color and width like shapes, suit light and dark, and lines stick to them. Each soma
-  also has a library of uploaded pictures: everyone with access uses it, everyone who may create
-  files adds PNG, JPEG, WebP, GIF or SVG pictures (scaled to at most 512 pixels; SVG only
-  without scripts or external references), and uploaders or editors delete them. A whole
-  **icon pack** comes as a ZIP of SVG and PNG pictures (at most 20 MB and 500 pictures); its
-  folders become **sections**, unless a section is chosen under "Upload to": then everything goes
-  into that section, whatever folder it lies in. Sections can be made, renamed and ordered by
-  everyone who may add icons; dragging an icon onto a section (or a right-click on it) moves it
-  there; editors delete sections with their icons. Admins fill a library for everyone (*Administration → Icons*), shown after the soma's
-  own. Every group folds away. A drawing keeps its own copy of the uploaded pictures it uses. A
-  field above the icons finds one by name. Pictures drawn in one dark color only (line icons, for
-  example) are recognized when they are uploaded: the library shows them in the text color, and
-  in a drawing they take a color like the built-in icons, ink by default, so they show on a dark
-  page too; any other color of the drawing can be chosen for them. Colored pictures keep their
-  own colors. Logos of other projects or companies usually must not be recolored: leave them in
-  ink, which matches their black and white versions.
-- **Downloading drawings** ("Download" in the drawing editor or the large view): the SVG file
-  itself (any image viewer shows it, and it stays editable in dendronotes) or a PNG picture at
-  twice its size, light or dark as the app is shown. Text in the PNG uses the fonts of the
-  system.
-- **Graph** (⌘⇧G / Ctrl+Shift+G, or the graph button in the left rail). All notes as
-  nodes, synapses as lines, sized by their number of synapses; unresolved synapses point to
-  dashed nodes. Hover a note to see its neighborhood, click to open it, drag to arrange, scroll
-  or use the buttons to zoom. "Around …" shows only the neighborhood of the note opened last,
-  one to three steps deep; notes without synapses and unresolved synapses can be hidden.
-- **Embedded notes.** `![[Note]]` shows another note inside this one in the reading view,
-  `![[Note#Heading]]` only that section (up to three levels deep).
-- **Renaming and moving.** Synapses in other notes are rewritten so they keep pointing to the
-  renamed or moved note (Markdown links included), and so are embeds and links to renamed or
-  moved attachments (`![[photo.png]]`, `![](photo.png)`, `[report](report.pdf)`), unless
-  switched off in the settings. A note that was changed by someone else in that moment is left
-  alone and reported.
-- **Copying to a soma.** *Copy to soma …* in the menu of an entry in the tree copies a note, a
-  drawing, any other file or a whole folder into a folder of a soma where you may create entries
-  (contributor or more), the open soma included; seeing the original is enough. A taken name
-  gets a number, inside a copied folder everything keeps its name. The copy starts fresh:
-  comments, links and earlier versions stay with the original, and synapses are resolved in the
-  new soma. Files that soma would not take as an upload (other file types, broken drawings)
-  stay behind and are named. A copy holds at most 5000 entries and 512 MB. A single note can
-  bring the pictures and files it shows or links to: those in its folder keep their place
-  relative to it, so its links keep working, the others go next to it.
+  "Remove frame, keep contents" in the right-click menu removes only the frame.
+
+### Icons
+
+The picture button in the drawing editor opens the icons; a field above them finds one by name,
+and every group folds away.
+
+- **Built-in icons.** dendronotes brings 79 line icons of its own for project management,
+  software development, cloud and networking. They take the line color and width like shapes and
+  suit light and dark. Icons fill their box, and lines stick to what is drawn of them.
+- **The soma's library.** Everyone with access uses it. Everyone who may create files adds PNG,
+  JPEG, WebP, GIF or SVG pictures (scaled to at most 512 pixels; SVG only without scripts or
+  external references); uploaders and editors delete them. A drawing keeps its own copy of the
+  uploaded pictures it uses.
+- **Icon packs.** A whole pack comes as a ZIP of SVG and PNG pictures (at most 20 MB and 500
+  pictures). Its folders become **sections**, unless a section is chosen under "Upload to": then
+  everything goes into that section, whatever folder it lies in.
+- **Sections** are made, renamed and ordered by everyone who may add icons. Dragging an icon onto
+  a section (or a right-click on it) moves it there; editors delete sections with their icons.
+- **For everyone on the server**, admins fill a library of their own (*Administration → Icons*),
+  shown after the soma's.
+- **Color.** Pictures drawn in one dark color only (line icons, for example) are recognized when
+  they are uploaded: the library shows them in the text color, and in a drawing they take a color
+  like the built-in icons, ink by default, so they show on a dark page too. Colored pictures keep
+  their own colors. Logos of other projects or companies usually must not be recolored: leave
+  them in ink, which matches their black and white versions.
+
+### Downloading
+
+"Download" in the drawing editor or the large view offers the SVG file itself (any image viewer
+shows it, and it stays editable in dendronotes) or a PNG picture at twice its size, light or dark
+as the app is shown. Text in the PNG uses the fonts of the system.
+
+## Working together
+
 - **Editing together.** Everyone who has a note open (other people the soma is shared with,
   or your own second tab) edits the same text at once: changes appear right away, the others'
   cursors and selections show with their names, and the bar at the bottom of the note shows who
   else is in it. Readers follow along in the reading view without being able to change anything.
-- **Saving.** The server writes a note about a second after typing stops, at the latest every
-  five seconds while typing goes on ("Saving …", then "Saved"); ⌘S / Ctrl+S saves at once.
-  Files keep their line breaks (also Windows-style) and a byte order mark. Without a
-  connection, the status says so, the changes stay in the tab and are sent as soon as the
-  connection is back, also if the server restarted meanwhile: they are merged into the current
-  text.
+- **Live updates.** Changes made outside dendronotes (another editor, git, a sync tool)
+  appear right away: the file tree, search and backlinks update, and an open note takes over
+  the change. If it was edited here at the same time, both are merged line by line; where both
+  sides changed the same lines, both versions are kept one after the other (and a notice says
+  so). Nothing is lost.
 - **History** (the clock in the top bar). Every save is kept as a version: saves by the same
   people within ten minutes count as one, changes made outside dendronotes and restored
   versions get their own. The history lists who changed what and when, shows the changes from
@@ -270,76 +361,15 @@ Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax
   replies notify the others in the thread: the bell in the top bar lists both and jumps to
   the comment. Comments live in `state.db`, never in the note, and follow renames and the
   trash.
-- **Trash** (the bin at the bottom of the sidebar, for everyone who may delete). Deleted files
-  and folders wait in the soma's `.trash` folder (the same place Obsidian uses) with who
-  deleted them, when and from where. Restore puts them back where they were (missing folders
-  are created again, an occupied name gets a " (n)" suffix); the owner can also delete single
-  entries or everything for good, which takes their history along. After
-  `DENDRONOTES_TRASH_DAYS` (7 days) entries are deleted for good on their own; for files put
-  into the trash elsewhere, counted from when dendronotes first sees them. Deleted somas are not
-  affected; admins restore or delete them.
-- **Download as ZIP** (soma switcher). All visible notes, files and folders of the soma as they
-  are now; hidden folders such as `.trash` and `.obsidian` stay out.
-- **Live updates.** Changes made outside dendronotes (another editor, git, a sync tool)
-  appear right away: the file tree, search and backlinks update, and an open note takes over
-  the change. If it was edited here at the same time, both are merged line by line; where both
-  sides changed the same lines, both versions are kept one after the other (and a notice says
-  so). Nothing is lost.
-
-| Shortcut         | Action                         |
-|------------------|--------------------------------|
-| ⌘O / Ctrl+O      | Quick switcher: open or create a note (Shift+Enter creates) |
-| ⌘⇧D / Ctrl+Shift+D | Today's daily note (created if missing) |
-| ⌘⇧F / Ctrl+Shift+F | Search notes                 |
-| ⌘⇧G / Ctrl+Shift+G | Graph (again: back to the note) |
-| ⌘E / Ctrl+E      | Switch between edit and read   |
-| ⌘S / Ctrl+S      | Save now                       |
-| ⌘, / Ctrl+,      | Settings                       |
-
-In the drawing editor: V select, H move the canvas (or hold Space), R rectangle, O ellipse,
-D diamond, L line, A arrow, P pen, T text, F frame, I icons, G grid; ⌘Z / ⇧⌘Z undo and redo, ⌘D
-duplicate, ⌘C / ⌘V copy and paste (also between drawings), ⌘] / ⌘[ forward and backward
-(with ⇧ to the front or back), arrow keys nudge (with ⇧ by 10), Delete removes, Enter edits the
-text, ⇧1 fits the drawing, ⌘ + scroll or pinch zooms. Shift keeps proportions and 15° steps;
-Alt-drag moves a copy. ⌘G groups, ⇧⌘G ungroups, ⇧⌘L locks or unlocks, ⌘⌥G puts the selection
-in a new frame. ⌥A, ⌥H and ⌥D align left edges, centers and right edges; ⌥W, ⌥V and ⌥S top
-edges, middles and bottom edges; ⌥⇧H and ⌥⇧V distribute horizontally and vertically. On Windows
-and Linux, Ctrl takes the place of ⌘ and Alt the place of ⌥.
-
-The line at the very bottom of the app shows the version and the license and links to the
-source code on GitHub; the sign-in page shows the same without the version.
-
-**Tutorials** (the book above the settings in the left rail): short step-by-step guides to
-the essentials (the first note, synapses, the file tree, drawings, working together, links,
-search and export) and a Markdown cheat sheet.
-
-**Settings** (stored in the browser, never in the soma): live preview, Vim key bindings,
-readable line length, note font (sans or serif), theme (system, light, dark), design, the
-details panel, and whether renaming updates synapses.
-
-**Designs**, each with a light and a dark variant: Cortex (the default; gray matter,
-graphite with a touch of rose), Sage (leaf green) and six taken from the ways nerve tissue is
-made visible: the stains Golgi (ink on aged paper, silver turned gold), Nissl (cresyl violet),
-Eosin (H&E: pink and blue-violet) and Myelin (Luxol fast blue with a rose counterstain), and the
-fluorescence of Confocal (cyan and magenta) and Brainbow (coral and turquoise). Threshold is all or
-none, as a neuron fires: true black in the dark, so OLED screens leave the pixels off, and pure
-white by day, with azure and amber.
-
-The settings list four **drawn designs** under their own heading. They look like a
-neurobiologist's notes and drawings rather than an app: Lab notebook (sepia ink and red pencil
-on squared paper), E-paper (the same notebook on a gray e-paper screen, with dithered shading),
-Colored pencil (drawn with a green and a red pencil on gray paper, with hatched shading) and
-Cyanotype (neuron plates as a sun print, Prussian blue and paper white, with hatched shading).
-Lines and boxes look drawn by hand, chosen entries are stippled, dithered or hatched, headings
-and the wordmark take a book face, and pen drawings labeled like an anatomical plate fill the
-empty page and the sign-in page: a pyramidal and a Purkinje cell, and on the Cyanotype a motor
-neuron whose myelinated axon ends on a muscle fibre. The Colored pencil draws its cells in
-green with the axon in red, and one of them faintly behind the open note. Each has a light and
-a dark variant.
-
-Uploads are limited to images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG), PDF, audio (MP3,
-WAV, Ogg, FLAC, M4A), video (MP4, WebM, MOV), text (Markdown, TXT, CSV, JSON) and zip files,
-up to `DENDRONOTES_MAX_UPLOAD_MB`. The content must match the extension.
+- **Links** ("Share" in the top bar, in the drawing editor or in the menu of an entry in the
+  tree), for notes and drawings:
+  - *Link for people in this soma*: opens the entry for everyone with access to the soma, also
+    after it was renamed or moved. Everyone with access can copy it.
+  - *Public links*: anyone with the link reads the note or drawing without signing in, always as
+    it is now. Pictures and drawings it shows go along; other notes stay hidden, so synapses and
+    embedded notes appear as plain text. Editors create them, with an expiry from a day to a year
+    or without one, and revoke them. A new link is shown only once: copy it then. While the entry
+    lies in the trash, its links show nothing.
 
 ## Quick capture and offline reading
 
@@ -376,7 +406,24 @@ window of its own.
   waiting are sent first or dropped. Nothing is fetched from other servers. Reading offline
   needs HTTPS (or `localhost`), as browsers allow service workers only there.
 
+### When the server cannot be reached
+
+Signing in needs the server. The sign-in page says so when it gets no answer, instead of showing
+a form that cannot work:
+
+- **"Signing in needs a connection to the server"**: the browser gets no answer at all. The
+  network is down, or it blocks the address, as some networks at work do.
+- **"Something else answered in place of the server"**: a network filter, a proxy or the login
+  page of a public Wi-Fi sent a page of its own.
+- **A message of the server**, for example that it is restarting: try again in a moment.
+
+*Try again* loads the page anew and checks your session too: if you are still signed in, you are
+back in your notes. If it keeps failing in one network only, the way to the server is the
+problem, not your account; [installation](installation.md#troubleshooting) says how to tell.
+
 ## Accounts, somas and administration
+
+### Somas and sharing
 
 - **Somas.** Every account has its own somas; new accounts start with an empty one called
   "Notes". The switcher at the top of the sidebar changes the soma ("Switch soma") and creates,
@@ -402,9 +449,17 @@ window of its own.
   stays). What a role does not allow is hidden in the interface and refused by the server.
   Changes to sharing take effect at once, also in browsers that have the soma open; someone
   who loses access is disconnected right away.
+
+### Your profile
+
 - **Profile** (your picture at the top right, which also signs you out): profile picture,
   display name, e-mail and, for accounts with a password, a new password. Changing it signs
   out your other sessions.
+- **Profile pictures**: design one from a color, a pattern (dendrite, myelin rings, vesicles)
+  and your initials, or upload a photo and place it in a circle. The browser crops the photo to
+  a small square; the server stores it in `state.db`, encoded anew without metadata, and shows
+  it only to people you share a soma with (and to admins). Pictures appear in the header (yours),
+  at the bottom of a note (the others in it), in the sharing dialog and in the administration.
 - **Two-factor sign-in** (profile, accounts with a password): after the password, signing in
   also asks for a 6-digit code from an authenticator app on your phone (any app for time-based
   codes works). *Turn on …* asks for your password, then shows a QR code to scan (or a key to
@@ -415,81 +470,135 @@ window of its own.
   *Turn off …* needs your password and a code. If you lost both the phone and the recovery
   codes, an admin can switch it off for you. Your open sessions and API tokens keep working
   either way.
-- **E-mail** (when the server has an SMTP relay, see [installation](installation.md#e-mail)):
-  - With an address in your profile you get an e-mail when someone shares a soma with you, and
-    one when a mention or a reply to your comments is still unread after a few minutes. Several
-    at once come as one e-mail. Who reads them in dendronotes in time gets no e-mail. Both
-    can be turned off under *E-mail notifications* in the profile.
-  - *Tasks due soon or overdue* (off until you turn it on) sends one e-mail each morning at 7:00
-    in your time zone, taken from the browser when you turn it on (the profile offers to switch
-    when the browser's differs later). It lists the open tasks with a date in the somas where you
-    may change notes that are overdue or due within the next 3 days, overdue first. Each task
-    comes once when it gets close and once more when its day has passed; a new date counts
-    anew. A morning with nothing new sends nothing.
-  - Security notices always come: when your password was changed (by you, an admin or a
-    reset link), when two-factor sign-in was turned on or off or got new recovery codes, when
-    an API token was created for you, and when your e-mail address was changed (to the old
-    address).
-  - *Forgot password?* on the sign-in page sends a link to set a new password to the address
-    of your account. It works once and for one hour; afterwards all your sessions end. Only
-    accounts that sign in with a password of their own in dendronotes get one (not single
-    sign-on or directory accounts).
-- **Profile pictures**: design one from a color, a pattern (dendrite, myelin rings, vesicles)
-  and your initials, or upload a photo and place it in a circle. The browser crops the photo to
-  a small square; the server stores it in `state.db`, encoded anew without metadata, and shows
-  it only to people you share a soma with (and to admins). Pictures appear in the header (yours),
-  at the bottom of a note (the others in it), in the sharing dialog and in the administration.
-- **Administration** (the person with a gear in the left rail, admins only):
-  - *Users*: create accounts, change role, disable, set a new password, sign out everywhere,
-    turn off two-factor sign-in (for someone who lost the phone and the recovery codes; the
-    account gets an e-mail about it), delete. A deleted account's somas go to an account you choose or to the trash. The last
-    admin can be neither demoted, disabled nor deleted. With e-mail configured, *Send a welcome
-    e-mail* tells a new account its user name; leave the password empty and the e-mail carries
-    a link (valid for 7 days) to choose one.
-  - *Groups*: create, rename and delete groups and choose their members. The group
-    *Everyone* is built in and contains every account, also future ones; share a soma with it
-    to open it to the whole server. Groups taken over from Active Directory are marked as such;
-    their name and members come from the directory (see [authentication](authentication.md)).
-  - *Somas*: every soma with owner, members, groups, size and folder; create a soma for any
-    account (optionally shared with a group right away, for example *Everyone*), hand a soma
-    to another owner or delete it.
-  - *Banners*: announcements such as updates or maintenance. Each banner has a short text
-    (Markdown: **bold**, _italic_, `code` and links), a kind (info, warning, critical), where
-    it shows (in the app, on the sign-in page or both), for whom (everyone, the admins or a
-    group; the sign-in page shows only banners for everyone), whether people can close it, and
-    an optional time window. Banners appear at the top of the app at once, also in open tabs.
-    A closed banner stays closed for the account on all devices (on the sign-in page: in that
-    browser) until you change its text.
-  - *Icons*: the icon library for everyone, filled with single pictures or ZIP packs and
-    arranged in sections like a soma's.
-  - *Sessions*: who is signed in from where; end single sessions.
-  - *Server*: version, uptime, storage, open somas, a backup download, whether the OpenID
-    Connect provider and the directory are reachable, the e-mail relay with waiting messages,
-    the last error and a test e-mail, and the effective configuration (secrets show only
-    whether they are set).
-  - With `DENDRONOTES_SIGNUP=true` people create accounts themselves from the sign-in page,
-    for every address or only the e-mail domains in `DENDRONOTES_SIGNUP_DOMAINS`. Each account
-    exists once its owner confirmed the address with the link from the e-mail, and it gets a
-    first soma like any new account. *Server* shows both settings.
-  - *Audit log*: sign-ins (failed ones too), account and soma changes.
+- **API tokens** (profile) let scripts and shortcuts work as your account, only reading or also
+  changing notes and files; see [the API](api.md#api-tokens).
+
+### E-mail
+
+When the server has an SMTP relay (see [installation](installation.md#e-mail)):
+
+- With an address in your profile you get an e-mail when someone shares a soma with you, and
+  one when a mention or a reply to your comments is still unread after a few minutes. Several
+  at once come as one e-mail. Who reads them in dendronotes in time gets no e-mail. Both
+  can be turned off under *E-mail notifications* in the profile.
+- *Tasks due soon or overdue* (off until you turn it on) sends one e-mail each morning at 7:00
+  in your time zone, taken from the browser when you turn it on (the profile offers to switch
+  when the browser's differs later). It lists the open tasks with a date in the somas where you
+  may change notes that are overdue or due within the next 3 days, overdue first. Each task
+  comes once when it gets close and once more when its day has passed; a new date counts
+  anew. A morning with nothing new sends nothing.
+- Security notices always come: when your password was changed (by you, an admin or a
+  reset link), when two-factor sign-in was turned on or off or got new recovery codes, when
+  an API token was created for you, and when your e-mail address was changed (to the old
+  address).
+- *Forgot password?* on the sign-in page sends a link to set a new password to the address
+  of your account. It works once and for one hour; afterwards all your sessions end. Only
+  accounts that sign in with a password of their own in dendronotes get one (not single
+  sign-on or directory accounts).
+
+### Administration
+
+The person with a gear in the left rail, for admins only:
+
+- *Users*: create accounts, change role, disable, set a new password, sign out everywhere,
+  turn off two-factor sign-in (for someone who lost the phone and the recovery codes; the
+  account gets an e-mail about it), delete. A deleted account's somas go to an account you
+  choose or to the trash. The last admin can be neither demoted, disabled nor deleted. With
+  e-mail configured, *Send a welcome e-mail* tells a new account its user name; leave the
+  password empty and the e-mail carries a link (valid for 7 days) to choose one.
+- *Groups*: create, rename and delete groups and choose their members. The group
+  *Everyone* is built in and contains every account, also future ones; share a soma with it
+  to open it to the whole server. Groups taken over from Active Directory are marked as such;
+  their name and members come from the directory (see [authentication](authentication.md)).
+- *Somas*: every soma with owner, members, groups, size and folder; create a soma for any
+  account (optionally shared with a group right away, for example *Everyone*), hand a soma
+  to another owner or delete it.
+- *Banners*: announcements such as updates or maintenance. Each banner has a short text
+  (Markdown: **bold**, _italic_, `code` and links), a kind (info, warning, critical), where
+  it shows (in the app, on the sign-in page or both), for whom (everyone, the admins or a
+  group; the sign-in page shows only banners for everyone), whether people can close it, and
+  an optional time window. Banners appear at the top of the app at once, also in open tabs.
+  A closed banner stays closed for the account on all devices (on the sign-in page: in that
+  browser) until you change its text.
+- *Icons*: the icon library for everyone, filled with single pictures or ZIP packs and
+  arranged in sections like a soma's.
+- *Sessions*: who is signed in from where; end single sessions.
+- *Server*: version, uptime, storage, open somas, a backup download, whether the OpenID
+  Connect provider and the directory are reachable, the e-mail relay with waiting messages,
+  the last error and a test e-mail, and the effective configuration (secrets show only
+  whether they are set).
+- With `DENDRONOTES_SIGNUP=true` people create accounts themselves from the sign-in page,
+  for every address or only the e-mail domains in `DENDRONOTES_SIGNUP_DOMAINS`. Each account
+  exists once its owner confirmed the address with the link from the e-mail, and it gets a
+  first soma like any new account. *Server* shows both settings.
+- *Audit log*: sign-ins (failed ones too), account and soma changes.
 
 Disabling an account, setting its password or ending its sessions takes effect at once; open
 browser tabs notice within 25 seconds.
 
-## Index and live updates
+## Settings and designs
 
-dendronotes keeps a search index per soma in `$DENDRONOTES_DATA_DIR/index/<soma id>/index.db`
-(SQLite with FTS5, compiled into the binary, no extra service). It is a cache: delete it at
-any time and it is rebuilt from the soma the next time the soma is opened, as it is when its
-format changes or the file is damaged. Somas are opened on first use and closed after 30
-minutes without connected browsers.
+**Settings** (stored in the browser, never in the soma): live preview, Vim key bindings,
+readable line length, note font (sans or serif), theme (system, light, dark), design, the
+details panel, and whether renaming updates synapses.
 
-Changes on disk are picked up through file system events (inotify on Linux). Every
-`DENDRONOTES_RESCAN_INTERVAL` (default 5 minutes) the whole soma is compared as well, which
-covers file systems without events, such as some network volumes. A very large soma may need
-a higher inotify limit on the host (`fs.inotify.max_user_watches`); without it, changes are
-still found by the rescans.
+**Designs**, each with a light and a dark variant: Cortex (the default; gray matter,
+graphite with a touch of rose), Sage (leaf green) and six taken from the ways nerve tissue is
+made visible: the stains Golgi (ink on aged paper, silver turned gold), Nissl (cresyl violet),
+Eosin (H&E: pink and blue-violet) and Myelin (Luxol fast blue with a rose counterstain), and the
+fluorescence of Confocal (cyan and magenta) and Brainbow (coral and turquoise). Threshold is all or
+none, as a neuron fires: true black in the dark, so OLED screens leave the pixels off, and pure
+white by day, with azure and amber.
 
-Browsers receive updates through Server-Sent Events (`/api/somas/{soma}/events`). Behind a reverse
-proxy, do not buffer that path and allow idle reads of at least 30 seconds (a heartbeat is
-sent every 25 seconds); dendronotes sets `X-Accel-Buffering: no` for nginx.
+The settings list four **drawn designs** under their own heading. They look like a
+neurobiologist's notes and drawings rather than an app: Lab notebook (sepia ink and red pencil
+on squared paper), E-paper (the same notebook on a gray e-paper screen, with dithered shading),
+Colored pencil (drawn with a green and a red pencil on gray paper, with hatched shading) and
+Cyanotype (neuron plates as a sun print, Prussian blue and paper white, with hatched shading).
+Lines and boxes look drawn by hand, chosen entries are stippled, dithered or hatched, headings
+and the wordmark take a book face, and pen drawings labeled like an anatomical plate fill the
+empty page and the sign-in page: a pyramidal and a Purkinje cell, and on the Cyanotype a motor
+neuron whose myelinated axon ends on a muscle fibre. The Colored pencil draws its cells in
+green with the axon in red, and one of them faintly behind the open note. Each has a light and
+a dark variant.
+
+The line at the very bottom of the app shows the version and the license and links to the
+source code on GitHub; the sign-in page shows the same without the version.
+
+## Keyboard shortcuts
+
+| Shortcut         | Action                         |
+|------------------|--------------------------------|
+| ⌘O / Ctrl+O      | Quick switcher: open or create a note (Shift+Enter creates) |
+| ⌘⇧D / Ctrl+Shift+D | Today's daily note (created if missing) |
+| ⌘⇧F / Ctrl+Shift+F | Search notes                 |
+| ⌘⇧G / Ctrl+Shift+G | Graph (again: back to the note) |
+| ⌘E / Ctrl+E      | Switch between edit and read   |
+| ⌘S / Ctrl+S      | Save now                       |
+| ⌘, / Ctrl+,      | Settings                       |
+
+### In the drawing editor
+
+| Keys | Action |
+|------|--------|
+| V, H (or hold Space) | Select; move the canvas |
+| R, O, D | Rectangle, ellipse, diamond |
+| L, A, P | Line, arrow, pen |
+| T, F, I | Text, frame, icons |
+| G | Grid |
+| ⌘Z / ⇧⌘Z | Undo, redo |
+| ⌘C / ⌘V, ⌘D | Copy and paste (also between drawings), duplicate |
+| Alt-drag | Move a copy |
+| Shift while drawing, resizing or turning | Keep proportions, steps of 15° |
+| Arrow keys (with ⇧) | Nudge (by 10) |
+| Enter, Delete | Edit the text; remove |
+| ⌘] / ⌘[ (with ⇧) | Forward, backward (to the front, to the back) |
+| ⌘G / ⇧⌘G | Group, ungroup |
+| ⇧⌘L | Lock or unlock |
+| ⌘⌥G | Put the selection in a new frame |
+| ⌥A, ⌥H, ⌥D | Align left edges, centers, right edges |
+| ⌥W, ⌥V, ⌥S | Align top edges, middles, bottom edges |
+| ⌥⇧H, ⌥⇧V | Distribute horizontally, vertically |
+| ⇧1, ⌘ + scroll or pinch | Fit the drawing; zoom |
+
+On Windows and Linux, Ctrl takes the place of ⌘ and Alt the place of ⌥.
