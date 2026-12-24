@@ -1,6 +1,24 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { longPress } from './actions'
+import { followTouch, longPress } from './actions'
+
+describe('followTouch', () => {
+  it('knows a finger from the mouse, and the first key ends it', () => {
+    const root = document.createElement('div')
+    const stop = followTouch(root)
+    const down = (pointerType: string) => window.dispatchEvent(Object.assign(new MouseEvent('pointerdown'), { pointerType }))
+    down('touch')
+    expect(root.hasAttribute('data-touch')).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+    expect(root.hasAttribute('data-touch')).toBe(false)
+    down('touch')
+    down('mouse')
+    expect(root.hasAttribute('data-touch')).toBe(false)
+    stop()
+    down('touch')
+    expect(root.hasAttribute('data-touch')).toBe(false)
+  })
+})
 
 describe('longPress', () => {
   let node: HTMLButtonElement

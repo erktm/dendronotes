@@ -252,8 +252,10 @@
     color: var(--text);
     cursor: pointer;
   }
-  button:hover {
-    background: var(--bg-hover);
+  @media (hover: hover) {
+    button:hover {
+      background: var(--bg-hover);
+    }
   }
   .stage {
     min-height: 0;

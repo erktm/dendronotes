@@ -31,6 +31,19 @@ export function mousePlace(node: HTMLElement) {
   }
 }
 
+/**
+ * Keeps data-touch on the page while it is used with a finger. Then nothing
+ * shows the ring of the keyboard (styles/base.css): on iPhones the button a
+ * dialog focuses when it opens would look chosen. The first key brings it back.
+ */
+export function followTouch(root: HTMLElement = document.documentElement): () => void {
+  const listen = new AbortController()
+  const options = { capture: true, passive: true, signal: listen.signal }
+  addEventListener('pointerdown', (e) => root.toggleAttribute('data-touch', e.pointerType === 'touch'), options)
+  addEventListener('keydown', () => root.removeAttribute('data-touch'), options)
+  return () => listen.abort()
+}
+
 /** Milliseconds a finger rests for the menu, and how far it may move meanwhile. */
 const PRESS = 500
 const WOBBLE = 8

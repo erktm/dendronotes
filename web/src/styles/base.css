@@ -57,6 +57,11 @@ pre {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* The ring is for the keyboard: a finger sees what it touched. Fields keep it. */
+:root[data-touch] :focus:not(input, textarea, select, [contenteditable='true']),
+svg:focus:not(:focus-visible) {
+  outline: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -14,10 +14,12 @@ import './styles/print.css'
 
 import { mount } from 'svelte'
 import App from './App.svelte'
+import { followTouch } from './lib/actions'
 // Applies theme and palette before anything renders, the sign-in page included.
 import './lib/state/settings.svelte'
 
 const target = document.getElementById('app')
 if (!target) throw new Error('element #app is missing')
 
+followTouch()
 mount(App, { target })
