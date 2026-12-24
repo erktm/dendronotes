@@ -29,8 +29,9 @@ import (
 )
 
 // schemaVersion is stored as PRAGMA user_version; a different value makes
-// Open discard the database and build a new one.
-const schemaVersion = 4
+// Open discard the database and build a new one. It also grows when mdparse
+// reads notes differently: unchanged notes are not parsed again otherwise.
+const schemaVersion = 5
 
 // FileName is the database file inside the data directory.
 const FileName = "index.db"

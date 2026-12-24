@@ -217,6 +217,60 @@
           "line": 1
         }
       ]
+    },
+    {
+      "name": "in a table the bar is escaped",
+      "src": "| Note | More |\n|---|---|\n| [[Ideas\\|my ideas]] | [[Plan#Tasks\\|to do]] and [[Plan]] |\n| ![[Weekly review\\|this week]] | ![[north-bed.jpg\\|300]] |\n[[A\\|b\\|c]] [[ Soil types \\| soil ]] [[Ends\\]]",
+      "synapses": [
+        {
+          "target": "Ideas",
+          "alias": "my ideas",
+          "embed": false,
+          "markdown": false,
+          "line": 2
+        },
+        {
+          "target": "Plan",
+          "heading": "Tasks",
+          "alias": "to do",
+          "embed": false,
+          "markdown": false,
+          "line": 2
+        },
+        {
+          "target": "Plan",
+          "embed": false,
+          "markdown": false,
+          "line": 2
+        },
+        {
+          "target": "Weekly review",
+          "alias": "this week",
+          "embed": true,
+          "markdown": false,
+          "line": 3
+        },
+        {
+          "target": "A",
+          "alias": "b|c",
+          "embed": false,
+          "markdown": false,
+          "line": 4
+        },
+        {
+          "target": "Soil types",
+          "alias": "soil",
+          "embed": false,
+          "markdown": false,
+          "line": 4
+        },
+        {
+          "target": "Ends\\",
+          "embed": false,
+          "markdown": false,
+          "line": 4
+        }
+      ]
     }
   ],
   "resolve": {

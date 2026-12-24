@@ -93,6 +93,7 @@ type ref struct {
 // changes.
 func rewrite(content, src, newSrc string, moves map[string]string, r resolvers) (string, int, int) {
 	doc := mdparse.Parse(content)
+	masked := mdparse.MaskCode(content)
 	refs := make([]ref, 0, len(doc.Synapses)+len(doc.Files))
 	for _, s := range doc.Synapses {
 		refs = append(refs, ref{s, false})
@@ -121,7 +122,7 @@ func rewrite(content, src, newSrc string, moves map[string]string, r resolvers) 
 		if s.Markdown {
 			repl = markdownLink(content[s.Start:s.End], newSrc, newTarget, newRes)
 		} else {
-			repl = wikiLink(s.Synapse, newSrc, newTarget, newRes, s.file)
+			repl = wikiLink(content[s.Start:s.End], masked[s.Start:s.End], s.Target, newSrc, newTarget, newRes, s.file)
 		}
 		if repl == "" {
 			continue
@@ -142,11 +143,17 @@ func rewrite(content, src, newSrc string, moves map[string]string, r resolvers) 
 	return b.String(), syn, emb
 }
 
-// wikiLink writes [[target#heading|alias]] for the new location: the bare
-// name when that is unambiguous (and was used before), the path otherwise.
-// Attachments always keep their extension.
-func wikiLink(s mdparse.Synapse, newSrc, newTarget string, res *mdparse.Resolver, file bool) string {
-	keepExt := file || soma.IsNote(s.Target)
+// wikiLink replaces the target in [[target#heading|alias]] for the new
+// location: the bare name when that is unambiguous (and was used before), the
+// path otherwise. Attachments always keep their extension. What follows the
+// target stays as written, also the "\|" of a link in a table. masked is the
+// link without the code in it, as it was parsed.
+func wikiLink(link, masked, oldTarget, newSrc, newTarget string, res *mdparse.Resolver, file bool) string {
+	start, end, ok := mdparse.WikiTarget(masked)
+	if !ok {
+		return ""
+	}
+	keepExt := file || soma.IsNote(oldTarget)
 	strip := func(p string) string {
 		if keepExt {
 			return p
@@ -154,26 +161,13 @@ func wikiLink(s mdparse.Synapse, newSrc, newTarget string, res *mdparse.Resolver
 		return strings.TrimSuffix(p, path.Ext(p))
 	}
 	target := strip(newTarget)
-	if name := strip(path.Base(newTarget)); !strings.Contains(s.Target, "/") && res.Resolve(name, false, newSrc) == newTarget {
+	if name := strip(path.Base(newTarget)); !strings.Contains(oldTarget, "/") && res.Resolve(name, false, newSrc) == newTarget {
 		target = name
 	}
 	if res.Resolve(target, false, newSrc) != newTarget {
 		return ""
 	}
-	var b strings.Builder
-	if s.Embed {
-		b.WriteString("!")
-	}
-	b.WriteString("[[")
-	b.WriteString(target)
-	if s.Heading != "" {
-		b.WriteString("#" + s.Heading)
-	}
-	if s.Alias != "" {
-		b.WriteString("|" + s.Alias)
-	}
-	b.WriteString("]]")
-	return b.String()
+	return link[:start] + target + link[end:]
 }
 
 // markdownLink replaces the destination of [text](dest "title") with the

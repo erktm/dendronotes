@@ -238,7 +238,10 @@ class DrawingWidget extends WidgetType {
   }
 }
 
-/** Writes a width into the embed a widget stands for: ![[Plan.drawing.svg|600]]. */
+/**
+ * Writes a width into the embed a widget stands for: ![[Plan.drawing.svg|600]],
+ * in a table with "\|", so that the bar does not end the cell.
+ */
 function setWidth(view: EditorView, dom: HTMLElement, width: number): void {
   let pos: number
   try {
@@ -247,11 +250,17 @@ function setWidth(view: EditorView, dom: HTMLElement, width: number): void {
     return
   }
   const text = view.state.sliceDoc(pos, Math.min(view.state.doc.length, pos + 1024))
-  const m = /^!\[\[([^\]|\n]+)(\|[^\]\n]*)?\]\]/.exec(text)
+  const m = /^!\[\[([^\]|\n]+?)(\\?\|[^\]\n]*)?\]\]/.exec(text)
   if (!m || view.state.readOnly) return
-  const insert = `![[${m[1]}|${width}]]`
+  const insert = `![[${m[1]}${inTable(view.state, pos) ? '\\|' : '|'}${width}]]`
   if (insert === m[0]) return
   view.dispatch({ changes: { from: pos, to: pos + m[0].length, insert }, userEvent: 'input' })
+}
+
+/** Whether a place is in a cell of a table. */
+export function inTable(state: EditorState, pos: number): boolean {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) if (n.name === 'TableCell') return true
+  return false
 }
 
 /** The widget for an embedded attachment: the image itself, or a chip. */

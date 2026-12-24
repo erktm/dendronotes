@@ -235,11 +235,13 @@ var (
 )
 
 // SplitWikiTarget splits the inside of [[…]] into target, heading and alias.
+// In a table the bar is written "\|", so that it does not end the cell:
+// [[Note\|Alias]].
 func SplitWikiTarget(inner string) (target, heading, alias string) {
 	rest := inner
 	if i := strings.IndexByte(rest, '|'); i >= 0 {
-		alias = strings.TrimSpace(rest[i+1:])
-		rest = rest[:i]
+		alias = strings.TrimSpace(strings.ReplaceAll(rest[i+1:], `\|`, "|"))
+		rest = strings.TrimSuffix(rest[:i], `\`)
 	}
 	if i := strings.IndexByte(rest, '#'); i >= 0 {
 		heading = strings.TrimSpace(rest[i+1:])
@@ -408,6 +410,23 @@ func unquote(s string) string {
 		s = s[1 : len(s)-1]
 	}
 	return s
+}
+
+// WikiTarget returns the byte range of the target in a wiki link such as
+// ![[target#heading|alias]]: everything behind it stays as written.
+func WikiTarget(link string) (start, end int, ok bool) {
+	m := wikiLink.FindStringSubmatchIndex(link)
+	if m == nil || m[0] != 0 {
+		return 0, 0, false
+	}
+	start, end = m[4], m[5]
+	if i := strings.IndexAny(link[start:end], "#|"); i >= 0 {
+		end = start + i
+		if link[end] == '|' && end > start && link[end-1] == '\\' {
+			end--
+		}
+	}
+	return start, end, true
 }
 
 // LinkDestination returns the byte range of the destination in a Markdown

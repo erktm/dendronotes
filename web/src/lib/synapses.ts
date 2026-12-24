@@ -60,14 +60,17 @@ const WIKI = /(!?)\[\[([^[\]\n]+?)\]\]/g
 const MD_LINK = /(!?)\[([^\]\n]*)\]\(\s*(<[^<>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\s*\)/g
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
-/** Splits the inside of [[…]] into target, heading and alias. */
+/**
+ * Splits the inside of [[…]] into target, heading and alias. In a table the
+ * bar is written "\|", so that it does not end the cell: [[Note\|Alias]].
+ */
 export function splitWikiTarget(inner: string): { target: string; heading?: string; alias?: string } {
   let rest = inner
   let alias: string | undefined
   const pipe = rest.indexOf('|')
   if (pipe >= 0) {
-    alias = rest.slice(pipe + 1).trim() || undefined
-    rest = rest.slice(0, pipe)
+    alias = rest.slice(pipe + 1).replaceAll('\\|', '|').trim() || undefined
+    rest = rest.slice(0, rest[pipe - 1] === '\\' ? pipe - 1 : pipe)
   }
   let heading: string | undefined
   const hash = rest.indexOf('#')

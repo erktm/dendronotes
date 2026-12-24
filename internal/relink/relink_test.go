@@ -55,6 +55,23 @@ func TestRename(t *testing.T) {
 	}
 }
 
+// What follows the target stays as written: the "\|" of a link in a table,
+// and code in an alias.
+func TestRenameKeepsWhatFollowsTheTarget(t *testing.T) {
+	got := plan(t, map[string]string{
+		"Garden plan.md": "# Plan",
+		"Table.md": "| Note | |\n|---|---|\n| [[Garden plan\\|the plan]] | ![[Garden plan#Beds\\|beds]] |\n" +
+			"[[ Garden plan | with `code` ]] and [[Garden plan#`x` y|z]]",
+	}, map[string]string{"Garden plan.md": "Garden plan 2026.md"})
+	want := map[string]string{
+		"Table.md": "| Note | |\n|---|---|\n| [[Garden plan 2026\\|the plan]] | ![[Garden plan 2026#Beds\\|beds]] |\n" +
+			"[[Garden plan 2026| with `code` ]] and [[Garden plan 2026#`x` y|z]]",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
 func TestMoveKeepsWorkingLinksAndFixesRelativeOnes(t *testing.T) {
 	files := map[string]string{
 		"Soil types.md":           "Soil",

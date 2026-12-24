@@ -127,6 +127,8 @@ Viewers, and everyone in read-only notes, see the form without changing it.
   note does not exist yet is shown dashed; clicking it creates the note next to the current
   one (or at the path given, e.g. `[[Projects/Idea]]`). Markdown links to notes, such as
   `[Text](Other.md)`, are synapses too.
+- **In a table** a plain `|` would end the cell: write a backslash before it, `[[Note\|Alias]]`, and
+  the same for the width of a picture or drawing, `![[photo.png\|300]]`.
 - **Neighbors.** The columns beside a note list the notes that lead to it and the ones it leads
   to, see [The window](#the-window).
 - **Headings and mentions**, in the menu of the note (the three dots at the top right), stands in
