@@ -42,7 +42,7 @@ it is:
 
 Personal API tokens (profile → *API tokens*) let scripts use the API as their account:
 "Read" tokens only read, "Read and write" tokens also change notes and files. No token manages
-anything: administration, sharing, renaming or deleting somas, the account and its tokens
+anything: the Admin Area, sharing, renaming or deleting somas, the account and its tokens
 answer `403 token_not_allowed`. A token is shown once; only its hash is stored.
 
 ```bash
@@ -86,7 +86,7 @@ without one, reading needs *viewer*.
 |-----------------|---------|
 | `GET /api/somas`, `POST /api/somas` | The account's somas; create one |
 | `PATCH …`, `DELETE …` | Rename, hand over or delete a soma (owner) |
-| `GET …/settings`, `PUT …/settings` | Templates and daily notes: folders, name format, template (changing: editor) |
+| `GET …/settings`, `PUT …/settings` | Templates and daily notes: folders, name format, template; whether the soma shows tasks and calendar (changing: editor) |
 | `GET …/members` | Who has access (people and groups), with roles |
 | `PUT`/`DELETE …/members/{id}`, `PUT`/`DELETE …/groups/{id}` | Share with an account or a group, change its role, take access away (owner) |
 | `DELETE …/membership` | Leave a soma shared with you personally |
@@ -148,14 +148,16 @@ without one, reading needs *viewer*.
 | `GET …/poll` | The same events by long polling, where a network holds the stream back |
 | `POST …/collab/join`, `/leave`, `/push`, `/presence`, `GET …/collab/pull` | Open a note with the stream's id, send changes (CodeMirror change sets) and cursors, catch up |
 
-### Administration (admins only)
+### Admin Area (admins only)
 
 | Path below `/api/admin` | Purpose |
 |-------------------------|---------|
 | `/users`, `/groups`, `/sessions` | Accounts with passwords, sessions, tokens and two-factor sign-in; groups and members; who is signed in |
 | `/somas`, `/somas/deleted` | Every soma; deleted ones to restore or purge |
 | `/banners`, `/icons`, `/icon-sections` | Banners; the icon library for everyone |
+| `/broadcasts`, `/broadcasts/recipients` | Messages by e-mail to everyone, groups or people (`{"subject", "message", "to"}`); how many an audience reaches |
 | `/server`, `/audit`, `/backup` | State and configuration; the audit log; a backup as a ZIP |
+| `/settings` | What applies to everyone: whether the app offers its tutorials |
 | `/sso/check`, `/ldap/check`, `/ldap/sync`, `/mail/test` | Check the provider and the directory, sync the directory now, send a test e-mail |
 
 `GET /healthz` and `GET /readyz` answer without signing in; see

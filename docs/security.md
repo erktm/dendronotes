@@ -8,7 +8,7 @@ are described under [supply chain](#supply-chain).
 
 - Somas are separated per account: requests for a soma the account has no access to (neither
   personally nor through a group) are answered with 404, as if it did not exist; members with
-  too low a role get 403. The administration needs the admin role. A test runs every route as
+  too low a role get 403. The Admin Area needs the admin role. A test runs every route as
   non-member and with every role, given personally and through a group.
 - The search for people to share with needs two characters and shows only user and display names
   (and group names).
@@ -55,7 +55,7 @@ are described under [supply chain](#supply-chain).
   and the page removes it from the address bar at once. Setting the password ends every
   session of the account and sends a security notice.
 - API tokens are stored only as SHA-256 hashes and shown once. A token works as its account, only
-  reading or also changing notes and files, and never manages anything: administration, sharing,
+  reading or also changing notes and files, and never manages anything: the Admin Area, sharing,
   the account itself and its tokens stay out of reach. Every route decides this in one place,
   checked by a test.
 - E-mails are rendered from fixed templates; names and comment texts are escaped in the HTML
@@ -105,7 +105,8 @@ are described under [supply chain](#supply-chain).
   markup; files changed outside dendronotes are shown as plain images until they have a valid
   scene.
 - Comments are plain text; only mentions and `http(s)` links in them are made clickable. Banner
-  texts are a small subset of Markdown without HTML, sanitized like notes.
+  texts are a small subset of Markdown without HTML, sanitized like notes. Broadcasts by
+  e-mail use the same subset; the server escapes every piece of it.
 
 ## Supply chain
 

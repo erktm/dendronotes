@@ -127,7 +127,7 @@ histories and the search indexes. Instead of a password file you can pass a hash
 `DENDRONOTES_ADMIN_PASSWORD_HASH`.
 
 `latest` is the newest release. To decide yourself when to upgrade, name a version instead, for
-example `ghcr.io/erktm/dendronotes:0.7.2`; the
+example `ghcr.io/erktm/dendronotes:0.8.0`; the
 [releases](https://github.com/erktm/dendronotes/releases) list them all.
 
 ### Docker Compose
@@ -284,12 +284,20 @@ localhost:8080 }`.
 
 ## E-mail
 
-With an SMTP relay, dendronotes sends e-mails: to people a soma was shared with, about
-mentions and replies that are still unread after a while (bundled into one message), a
-morning reminder of tasks due soon or overdue for those who turn it on, security
-notices (password changed, new API token, e-mail address changed, sent to the old address),
-welcome e-mails for accounts an admin creates, and the links of "forgot password". Without
-`DENDRONOTES_SMTP_HOST` all of this stays off and invisible. `DENDRONOTES_PUBLIC_URL` is
+With an SMTP relay, dendronotes sends e-mails:
+
+- to people a soma was shared with;
+- about mentions and replies that are still unread after a while, bundled into one message;
+- a morning reminder of tasks due soon or overdue, for those who turn it on;
+- security notices, for example about a changed password, two-factor sign-in, a new API token or a
+  changed e-mail address (this one to the old address);
+- welcome e-mails for accounts an admin creates, the links of "forgot password" and, with
+  [sign-up](#sign-up), the one that confirms an address;
+- broadcasts, which admins write to everyone, to groups or to single people (*Admin Area →
+  Broadcasts*). They are sent after everything else, so a link for a password never waits behind
+  them.
+
+Without `DENDRONOTES_SMTP_HOST` all of this stays off and invisible. `DENDRONOTES_PUBLIC_URL` is
 required with it, for the links.
 
 An example with Mailjet (port 587 with STARTTLS; the API key is the user name, the secret key
@@ -325,11 +333,10 @@ to track opens and clicks (`X-Mailjet-TrackOpen: 0`, `X-Mailjet-TrackClick: 0`),
 dendronotes directly; other relays ignore these headers. For good delivery, also publish a
 DMARC record (for example `_dmarc` TXT `v=DMARC1; p=none`).
 
-Messages wait in an outbox in `state.db` until the relay took them; failed attempts are
-repeated after 1, 5 and 30 minutes, then hourly, and given up after a day (or at once when the
-relay refuses a recipient for good). Sent messages are deleted. *Administration → Server →
-E-mail* shows the relay, the waiting messages and the last error, and sends a test e-mail to your
-own address.
+Messages wait in an outbox in `state.db` until the relay took them; failed attempts are repeated
+after 1, 5 and 30 minutes, then hourly, and given up after a day (or at once when the relay
+refuses a recipient for good). Sent messages are deleted. *Admin Area → Server → E-mail* shows the
+relay, the waiting messages and the last error, and sends a test e-mail to your own address.
 Everyone chooses in the profile which notifications they also get by e-mail; security notices
 always go out. `DENDRONOTES_MAIL_DIGEST_DELAY` (10 minutes) sets how long a mention may stay
 unread before it is mailed.
@@ -357,7 +364,7 @@ With Helm, both go into `config`.
 Backups need both: the somas directory and what in `/data` is not a cache, namely `state.db`
 (accounts, shares, groups, profile pictures, the trash records) and the note histories in
 `/data/history/`. The indexes in `/data/index` are caches and can be left out. The databases
-are written while running, so copy them consistently: *Administration → Server → Download backup*, or
+are written while running, so copy them consistently: *Admin Area → Server → Download backup*, or
 
 ```bash
 docker exec dendronotes dendronotes backup /data/backup-$(date +%F).zip
@@ -445,7 +452,7 @@ there.
 **The button for single sign-on is missing**, but the password form shows. Then the server
 answered and offers no provider: `DENDRONOTES_OIDC_ISSUER` is not set for the running process, or
 `DENDRONOTES_AUTH_MODE` is `proxy`. The field `sso` in the answer above names the provider when it
-is configured; *Administration → Server* shows the effective configuration and whether the
+is configured; *Admin Area → Server* shows the effective configuration and whether the
 provider can be reached.
 
 **The status keeps switching to "Connecting".** Something ends the live updates early, mostly a
@@ -455,7 +462,7 @@ request timeout of the gateway; see [reverse proxy](#reverse-proxy).
 inotify limit); the comparison every `DENDRONOTES_RESCAN_INTERVAL` finds them. See
 [search index and changes on disk](#search-index-and-changes-on-disk).
 
-**E-mails do not arrive.** *Administration → Server* shows the relay, the waiting messages and the
+**E-mails do not arrive.** *Admin Area → Server* shows the relay, the waiting messages and the
 last error, and sends a test e-mail; see [e-mail](#e-mail).
 
 **Nobody can sign in as admin.** See [locked out](#locked-out).

@@ -31,7 +31,7 @@ sent as `HttpOnly`, `SameSite=Strict` cookies (`__Host-` prefixed and `Secure` o
 
 ### Further accounts and sign-up
 
-Further accounts are created by an admin in the administration area, or by the people
+Further accounts are created by an admin in the Admin Area, or by the people
 themselves with `DENDRONOTES_SIGNUP=true`, optionally only for the e-mail domains in
 `DENDRONOTES_SIGNUP_DOMAINS` (e.g. `example.org,team.example`). Sign-up needs e-mail
 (`DENDRONOTES_SMTP_HOST`) and password sign-in for everyone (`DENDRONOTES_LOCAL_LOGIN`, the
@@ -64,7 +64,7 @@ decides how they sign in.
 - The secret stays in `state.db` (table `two_factor`) and is never shown again after the
   setup; recovery codes are kept only as SHA-256 hashes. Back up `state.db` as before, and
   keep it as safe as the passwords in it.
-- Admins switch it off for an account under *Administration → Users* when someone lost the app
+- Admins switch it off for an account under *Admin Area → Users* when someone lost the app
   and the recovery codes. On the command line, `dendronotes reset-password <user>` switches it
   off too, together with setting a new password: the way back in for a locked out admin.
 - With e-mail configured, the account gets a security notice whenever two-factor sign-in is
@@ -102,15 +102,15 @@ by name, so a provider user called like an existing local account gets a name wi
 
 Display name and e-mail follow the provider on every
 sign-in; with `DENDRONOTES_OIDC_ADMIN_GROUPS` set, so does the admin role (without it, roles are
-managed in the administration area). `DENDRONOTES_OIDC_ALLOWED_GROUPS` keeps everyone else out.
+managed in the Admin Area). `DENDRONOTES_OIDC_ALLOWED_GROUPS` keeps everyone else out.
 
 "Sign out" also ends the Keycloak session. dendronotes keeps its own session afterwards
 (`DENDRONOTES_SESSION_TTL`): taking someone's access away in Keycloak takes effect at their next
-sign-in. To end it at once, disable the account or end its sessions in the administration area.
+sign-in. To end it at once, disable the account or end its sessions in the Admin Area.
 
 With `DENDRONOTES_LOCAL_LOGIN=false` the sign-in page shows only the Keycloak button; the admin
 account can still sign in with its password at `/?local=1` should the provider be unreachable.
-The administration area shows whether the provider is reachable.
+The Admin Area shows whether the provider is reachable.
 
 ## Active Directory and LDAP
 
@@ -139,13 +139,13 @@ local account with a password, only that password counts.
   account gets a suffix (`erik-2`). Display name and e-mail follow the directory on every
   sign-in and cannot be changed in dendronotes; there is no dendronotes password.
 - **Admins and access**: with `DENDRONOTES_LDAP_ADMIN_GROUPS`, membership decides the admin role
-  at every sign-in (without it, roles are managed in the administration area);
+  at every sign-in (without it, roles are managed in the Admin Area);
   `DENDRONOTES_LDAP_ALLOWED_GROUPS` keeps everyone else out. Groups are given by name (`cn`) or
   DN; nested groups count.
 - **Groups**: every group below `DENDRONOTES_LDAP_GROUP_BASE_DN` that someone is a member of,
   directly or through nested groups, becomes a dendronotes group at their sign-in, so somas can
   be shared with it like with any group. Name and members follow the directory: someone joins
-  or leaves a group at their next sign-in. In the administration area these groups are marked
+  or leaves a group at their next sign-in. In the Admin Area these groups are marked
   *Active Directory*; they can be deleted (the next member's sign-in brings them back) but not
   renamed or given other members. Keep the group base narrow (a dedicated OU) rather than the
   whole domain. A local group with the same name stays separate; the directory group is shown
@@ -156,12 +156,12 @@ local account with a password, only that password counts.
   and lose their API tokens; the account itself stays, its next sign-in fails. The others take
   over name, e-mail, the admin role and their groups without signing in. If the directory cannot
   be reached nothing changes, and if most accounts are missing at once nobody is signed out (a
-  wrong base DN or filter is more likely); the administration area shows the last result and
+  wrong base DN or filter is more likely); the Admin Area shows the last result and
   offers *Sync now*. Without the sync, changes in Active Directory take effect at the next
   sign-in, and dendronotes keeps its own session until then (`DENDRONOTES_SESSION_TTL`). With
   `DENDRONOTES_LOCAL_LOGIN=false` only directory accounts and the admin account sign in with a
   password.
-- The service account needs read access only. The administration area (*Server*) shows whether
+- The service account needs read access only. The Admin Area (*Server*) shows whether
   the directory is reachable and checks the connection on request.
 
 ### Other directories

@@ -13,49 +13,52 @@ One program, no database server, no external requests: it runs as a binary, a co
 Kubernetes, also in an air gap.
 
 <p align="center">
-  <img src="docs/assets/screenshots/editor.png" width="900" alt="A note in the editor with live preview: synapses, an embedded drawing, tasks, and the outline, synapses and incoming synapses in the details panel">
+  <img src="docs/assets/screenshots/editor.png" width="900" alt="A note in the editor between its neighbors: the notes that lead to it on the left, the ones it leads to on the right, joined by lines; in the note synapses, an embedded drawing and tasks with due dates">
 </p>
 
 ## Features
 
+- **A quiet window**: the note in the middle, its neighbors beside it, everything else one key away
+  (`⌘K`). On a phone the columns become pages to swipe.
 - **Editor** with live preview, optional Vim key bindings and a reading view; tasks, tables,
   code with syntax highlighting, Mermaid diagrams, images, audio and video, embedded notes. The
   title above the text renames the note; a right-click inserts headings, lists, tasks, code and
   more, and a Markdown cheat sheet explains the rest. The front matter shows as a form of
   properties (text, numbers, checkboxes, dates, tags and other lists), written back as plain
   YAML. Notes export as Markdown or print as PDF.
-- **Synapses**: `[[Note]]`, `[[Note|Alias]]`, `[[Note#Heading]]` with suggestions; backlinks,
-  unlinked mentions that become synapses with one click, a graph of all notes, synapses that
-  follow renamed notes.
+- **Synapses**: `[[Note]]`, `[[Note|Alias]]`, `[[Note#Heading]]` with suggestions; every note
+  stands between the notes that lead to it and the ones it leads to, so you can walk from one to
+  the next; unlinked mentions that become synapses with one click, a graph of all notes, synapses
+  that follow renamed notes.
 - **Editing together**: everyone in a note sees the others' changes and cursors at once;
   changes made on disk (Obsidian, git, a sync tool) are taken over live.
 - **Drawings**: shapes, text, freehand strokes and built-in icons for project management,
   software, cloud and networking, turned to any angle; arrows that stick to shapes and run
-  straight, curved or at right angles, with labels you can move and turn; frames, groups, and
-  icon packs (ZIP) per soma and for the whole server. Embedded in notes, downloadable as SVG or
-  PNG.
-- **File tree** with several entries moved or deleted at once, folders sorted by name, date or
-  by hand for everyone, and whole folders dropped in from the computer.
+  straight, curved or at right angles, with labels you can move and turn; frames, groups, and icon
+  packs (ZIP) per soma and for the whole server. They show in notes, where a click opens a large
+  view to look closer, and download as SVG or PNG.
+- **Files**: several entries moved or deleted at once, folders sorted by name, date or by hand for
+  everyone, and whole folders dropped in from the computer.
 - **Links** to notes and drawings that keep working when they move, for people in the soma or
   public and read-only, with an optional expiry.
 - **Search** across all notes with phrases and `#tags`.
 - **Tasks and calendar**: checkboxes with `#task` or a due date (`📅 2026-12-24`, as in Obsidian)
-  in one list and in a calendar by day, week and month; overdue, today and due soon show in
-  the list, the calendar and the note itself, with a counter of overdue tasks in the rail and,
-  if you like, a reminder by e-mail each morning.
+  in one list and in a calendar by day, week and month; overdue, today and due soon show in the
+  list, the calendar and the note itself, with a count of the overdue ones in the sidebar and, if
+  you like, a reminder by e-mail each morning. A soma that needs neither switches them off.
 - **Daily notes and templates** as in Obsidian: today's note with one shortcut, notes started from
   templates with `{{date}}`, `{{time}}` and `{{title}}` filled in; folders and formats per soma.
-- **Designs**: thirteen, each with a light and a dark variant, from tissue stains and
-  fluorescence to true black for OLED screens; four are drawn like a neurobiologist's notes,
-  with neurons in the margins (Lab notebook, E-paper, Colored pencil, Cyanotype).
-- **Tutorials** for the essentials, one click above the settings.
+- **Eight colors**, each light, dark and in pure black for OLED screens. Beside your notes
+  dendrites grow and their synapses fire, quietly enough to read.
+- **Tutorials** for the essentials, one click away at the bottom of the sidebar; admins can switch
+  them off.
 - **Comments** with `@mentions`, a **history** of every note, a **trash** with restore.
-- **Email** through any SMTP relay: somas shared with you, mentions and replies you have not
-  read yet, tasks due soon or overdue, security notices, welcome emails and "forgot password".
+- **E-mail** through any SMTP relay: somas shared with you, mentions and replies you have not read
+  yet, tasks due soon or overdue, security notices, welcome e-mails and "forgot password"; admins
+  send messages to everyone, groups or single people.
 - **Banners** for announcements such as updates or maintenance, on the sign-in page and in the
   app, for everyone, the admins or a group, with an optional time window; closable or not.
-- **Sign-up** when switched on, confirmed by email and optionally limited to some email
-  domains.
+- **Sign-up** when switched on, confirmed by e-mail and optionally limited to some e-mail domains.
 - **Accounts and sharing**: every account has its own somas, shared with people and groups in
   five roles; sign-in with passwords (optionally with two-factor codes from an authenticator
   app), Keycloak or another OpenID Connect provider, Active Directory / LDAP, or an
@@ -63,7 +66,7 @@ Kubernetes, also in an air gap.
 - **Offline reading and quick capture**: installed as an app, dendronotes keeps the notes opened
   lately readable without a connection, and takes text and links shared from other apps into an
   inbox note.
-- **Operation**: administration area, audit log, backups while running (nightly with the Helm
+- **Operation**: Admin Area, audit log, backups while running (nightly with the Helm
   chart), Prometheus metrics, reproducible images, SBOM and vulnerability statements with every
   release.
 
@@ -71,36 +74,42 @@ Kubernetes, also in an air gap.
 
 <table>
   <tr>
-    <td><img src="docs/assets/screenshots/drawing.png" width="430" alt="The drawing editor with tools, a selected shape and its colors, line styles and fonts"></td>
-    <td><img src="docs/assets/screenshots/graph.png" width="430" alt="The graph of all notes and drawings in a soma, dark mode"></td>
+    <td><img src="docs/assets/screenshots/drawing.png" width="430" alt="The drawing editor with tools at the bottom, a selected shape and its colors, line styles and fonts"></td>
+    <td><img src="docs/assets/screenshots/graph.png" width="430" alt="The graph of all notes in a soma on pure black, with the connections of the chosen note on the right"></td>
   </tr>
   <tr>
     <td align="center">Drawings: shapes, arrows that stick to them, built-in icons</td>
-    <td align="center">The graph of a soma (dark mode, Confocal palette)</td>
+    <td align="center">The graph of a soma, here in Blue for OLED screens</td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/reading-dark.png" width="430" alt="A note in the reading view, dark mode, with the embedded drawing in dark colors"></td>
-    <td><img src="docs/assets/screenshots/search.png" width="430" alt="Full-text search with highlighted matches and tags"></td>
+    <td><img src="docs/assets/screenshots/calendar.png" width="430" alt="The calendar with a month of due tasks and those of the chosen day on the right"></td>
+    <td><img src="docs/assets/screenshots/search.png" width="430" alt="Full-text search in the sidebar with matches from several notes and their tags"></td>
   </tr>
   <tr>
-    <td align="center">Reading view; drawings follow light and dark mode</td>
-    <td align="center">Full-text search across all notes, code in color</td>
+    <td align="center">Tasks with a due date in the calendar</td>
+    <td align="center">Full-text search across all notes</td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/design-notebook.jpg" width="430" alt="A note in the reading view in the Lab notebook design: squared paper, an italic book face for the title and a red margin line"></td>
-    <td><img src="docs/assets/screenshots/design-cyanotype.jpg" width="430" alt="The empty page in the Cyanotype design, dark: a white pen drawing of a motor neuron on Prussian blue"></td>
-  </tr>
-  <tr>
-    <td align="center">The Lab notebook design</td>
-    <td align="center">The Cyanotype design, dark, with a motor neuron</td>
-  </tr>
-  <tr>
+    <td><img src="docs/assets/screenshots/reading-dark.png" width="430" alt="A note in the reading view, dark, with a highlighted code block and a task"></td>
     <td><img src="docs/assets/screenshots/links.png" width="430" alt="The share dialog of a note: a link for people in the soma and public read-only links with an expiry"></td>
-    <td><img src="docs/assets/screenshots/tutorials.png" width="430" alt="The tutorials with the Markdown cheat sheet"></td>
   </tr>
   <tr>
+    <td align="center">Reading view, here in Teal and dark</td>
     <td align="center">Links that follow a note, also public and read-only</td>
-    <td align="center">Tutorials and the Markdown cheat sheet</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/phone.png" width="430" alt="Three pictures of a phone: the sidebar, a note, and the notes it leads to"></td>
+    <td><img src="docs/assets/screenshots/tutorials.png" width="430" alt="A tutorial with numbered steps about synapses"></td>
+  </tr>
+  <tr>
+    <td align="center">On a phone the columns are pages to swipe</td>
+    <td align="center">Tutorials for the essentials</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/assets/screenshots/colors.png" width="870" alt="The same note in eight colors, four of them light and four dark"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Eight colors, each light, dark and for OLED screens</td>
   </tr>
 </table>
 
@@ -111,7 +120,7 @@ Kubernetes, also in an air gap.
 | **soma**    | A folder that holds notes. Plural: somas. Every account has its own.             |
 | **note**    | A Markdown file in the soma.                                                     |
 | **synapse** | A connection between two notes, e.g. the wiki link `[[Note]]`. Plural: synapses. |
-| backlinks   | The synapses pointing *to* a note ("Incoming synapses").                         |
+| backlinks   | The synapses pointing *to* a note (the column "leads here").                      |
 
 Files in a soma remain plain, Obsidian-compatible Markdown; the wiki link syntax is the usual
 `[[Note]]`, `[[Note|Alias]]` and `[[Note#Heading]]`. Obsidian vaults can be opened as a soma.
@@ -140,8 +149,8 @@ Open <http://localhost:8080> and sign in as `admin` with the password in `admin-
 
 ## Documentation
 
-- [User guide](docs/guide.md): notes, synapses, tasks, drawings, search, working together,
-  offline reading, administration, shortcuts
+- [User guide](docs/guide.md): the window, notes, synapses, tasks, search, files, drawings,
+  working together, offline reading, the Admin Area, settings, shortcuts
 - [Installation and operation](docs/installation.md): binary, container, Helm, reverse proxy,
   e-mail, backups, monitoring, upgrades, [troubleshooting](docs/installation.md#troubleshooting),
   air gap
@@ -212,15 +221,15 @@ All variables carry the `DENDRONOTES_` prefix. Variables without it are ignored.
 | `DENDRONOTES_LDAP_ADMIN_GROUPS`        |                    | Semicolon-separated groups (names or DNs) whose members are admins, synced on every sign-in |
 | `DENDRONOTES_LDAP_ALLOWED_GROUPS`      |                    | Semicolon-separated groups (names or DNs) allowed to sign in (empty: every account found) |
 | `DENDRONOTES_LDAP_SYNC_INTERVAL`       | `15m`              | How often all directory accounts are checked in the background (gone, disabled, groups); `0` turns it off |
-| `DENDRONOTES_SMTP_HOST`                |                    | SMTP relay for email (e.g. `in-v3.mailjet.com`); empty: no email. Needs `DENDRONOTES_PUBLIC_URL` |
+| `DENDRONOTES_SMTP_HOST`                |                    | SMTP relay for e-mail (e.g. `in-v3.mailjet.com`); empty: no e-mail. Needs `DENDRONOTES_PUBLIC_URL` |
 | `DENDRONOTES_SMTP_PORT`                | `587`              | Port of the relay                                          |
 | `DENDRONOTES_SMTP_TLS`                 | `starttls`         | `starttls`, `tls` (implicit, usually port 465) or `none` (only for a relay without a password) |
 | `DENDRONOTES_SMTP_USERNAME`            |                    | User name at the relay (Mailjet: the API key)              |
 | `DENDRONOTES_SMTP_PASSWORD_FILE`       |                    | File containing the relay password (Mailjet: the secret key) |
 | `DENDRONOTES_MAIL_FROM`                |                    | Sender, e.g. `dendronotes <no-reply@example.org>`; required with `DENDRONOTES_SMTP_HOST` |
-| `DENDRONOTES_MAIL_DIGEST_DELAY`        | `10m`              | How long a mention or reply may stay unread before it is sent by email |
-| `DENDRONOTES_SIGNUP`                   | `false`            | `true`: people create their own accounts from the sign-in page, confirmed by email (needs email and password sign-in for everyone) |
-| `DENDRONOTES_SIGNUP_DOMAINS`           |                    | Only these email domains may sign up, comma-separated (e.g. `example.org`); empty: every address |
+| `DENDRONOTES_MAIL_DIGEST_DELAY`        | `10m`              | How long a mention or reply may stay unread before it is sent by e-mail |
+| `DENDRONOTES_SIGNUP`                   | `false`            | `true`: people create their own accounts from the sign-in page, confirmed by e-mail (needs e-mail and password sign-in for everyone) |
+| `DENDRONOTES_SIGNUP_DOMAINS`           |                    | Only these e-mail domains may sign up, comma-separated (e.g. `example.org`); empty: every address |
 
 In local mode, one of the three admin password variables is required while no enabled admin
 account exists; without it, the server does not start. Once an admin exists, they are ignored

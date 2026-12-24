@@ -97,7 +97,7 @@ flowchart TB
 | `SOMAS_DIR/<soma>/…` | The notes, attachments and drawings (`*.drawing.svg`) | Source of truth: plain files |
 | `SOMAS_DIR/<soma>/.trash/` | Deleted files and folders (the place Obsidian uses too) | Files, records in `state.db` |
 | `SOMAS_DIR/.trash/` | Deleted somas, until an admin restores or purges them | Files, records in `state.db` |
-| `DATA_DIR/state.db` | Accounts, sessions (hashed), API tokens and password links (hashed), somas, members, groups, comments, notifications, trash records, icon libraries with their sections (per soma and for the server), sort orders of folders, the somas' settings for templates and daily notes, links to notes and drawings (public tokens hashed), sign-ups waiting for confirmation (tokens hashed), server settings, profile photos, e-mails waiting to be sent, banners and who closed them, audit log | Not a cache: back it up |
+| `DATA_DIR/state.db` | Accounts, sessions (hashed), API tokens and password links (hashed), somas, members, groups, comments, notifications, trash records, icon libraries with their sections (per soma and for the server), sort orders of folders, the somas' settings for templates, daily notes and what they show, links to notes and drawings (public tokens hashed), sign-ups waiting for confirmation (tokens hashed), server settings, profile photos, e-mails waiting to be sent, broadcasts sent by e-mail, banners and who closed them, audit log | Not a cache: back it up |
 | `DATA_DIR/history/<soma id>.db` | Earlier versions of notes | Not a cache: back it up |
 | `DATA_DIR/index/<soma id>/index.db` | Synapses, file references, tags, full-text index | Cache: deleted, it is rebuilt |
 
@@ -111,16 +111,19 @@ they are renamed, moved, trashed or restored. Moves made outside dendronotes, fo
 Obsidian, are recognized by the index when a note vanishes and one with the same content
 appears in the same sync, and are followed the same way.
 
-E-mails never hold up a request: handlers render a message and put it into the outbox table
-of `state.db`; one worker hands the messages to the relay, retries with growing pauses and
-deletes them once sent. Every minute it also turns comment notifications that stayed unread for
+E-mails never hold up a request: handlers render a message and put it into the outbox table of
+`state.db`; one worker hands the messages to the relay, retries with growing pauses and deletes
+them once sent. A broadcast of the admins becomes one message per address, all of them put into
+the outbox in one transaction and sent after everything else.
+
+Every minute the worker also turns comment notifications that stayed unread for
 `DENDRONOTES_MAIL_DIGEST_DELAY` into one e-mail per person and marks them as handled. Every 15
-minutes it looks for accounts that asked for task reminders and whose morning (7:00 in their
-time zone) has come without a run that day: it reads the open tasks with a date from the index
-of each soma they may write in (each soma once per run; a closed one is opened and its index
-brought up to date first) and mails those that became due soon or overdue. `task_reminders`
-remembers each task (SHA-256 of path and text, without date) with its date and stage, so it is
-named once per stage; entries older than 60 days go.
+minutes it looks for accounts that asked for task reminders and whose morning (7:00 in their time
+zone) has come without a run that day: it reads the open tasks with a date from the index of each
+soma they may write in (each soma once per run; a closed one is opened and its index brought up to
+date first) and mails those that became due soon or overdue. `task_reminders` remembers each task
+(SHA-256 of path and text, without date) with its date and stage, so it is named once per stage;
+entries older than 60 days go.
 
 ## A request
 
@@ -201,16 +204,29 @@ change, guarded by the ETag, and asks before replacing someone else's version.
 
 ## The web interface
 
+- **The window** (`Shell.svelte`) is a grid: the sidebar, and beside it the view in the middle with a
+  list on its left and right. For a note these are its neighbors, for tasks, calendar, graph,
+  drawings and the Admin Area what there is to choose from and the details. The lines between the
+  columns are one SVG over them (`Wires.svelte`, geometry in `lib/wires.ts`), measured from where the
+  rows and the synapses in the text stand.
+- **Opening a note** changes everything in one step: the note on screen stays until the next one
+  has loaded. A daily note that does not exist yet is a draft (`NoteSession.draft`) and becomes a
+  file with the first change.
+- **On phones** the same columns are pages to swipe. What lies over a note (sidebar, the pages
+  beside it, the sheet with comments or headings, a drawing shown large) is an entry in the
+  browser's history (`router.setCover`), so "back" closes it before it leaves the note.
 - **Svelte 5** with state in classes (`app`, `NoteSession`, `DrawingDoc`), **CodeMirror 6** for
   the editor with live preview, Vim mode, comments and the cursors of others.
 - **Rendering notes** goes only through `renderMarkdown` (markdown-it, then DOMPurify). Media
   load only from the soma's file API; embedded notes, drawings and comment marks are added
   without changing the sanitized HTML.
-- **Drawings** are plain SVG files with the editable scene as JSON inside; the app draws them
-  from the (re-checked) scene, never from the file's markup. The elements stay one flat list
-  in stacking order: groups, locks and frames are fields of the elements (the groups an element
+- **Drawings** are plain SVG files with the editable scene as JSON inside; the app draws them from
+  the (re-checked) scene, never from the file's markup. The elements stay one flat list in
+  stacking order: groups, locks and frames are fields of the elements (the groups an element
   belongs to, whether it is locked, the frame it lies in), and a frame always lies below what is
-  in it. The editor and the drawing code load on demand.
+  in it. In a note a click shows a drawing large (`DrawingLightbox.svelte`): the same drawn scene,
+  moved and scaled through its `viewBox`. The editor, the large view and the drawing code load on
+  demand.
 - **Synapse rules exist twice** (TypeScript for the editor, Go for backlinks, search and the
   graph) and share a test catalog, as do attachment references and the drawing file format.
 - **Unlinked mentions** come from the server: the full-text index finds notes containing a
@@ -219,16 +235,19 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   backlinks are left out. Linking one is a write like a restore: pending edits are saved first,
   the line is compared with the one the client saw, the file is written with its ETag, and the
   history and the index follow.
-- **Tasks** come from the server's index (`GET …/tasks`). One store
-  (`lib/state/tasks.svelte.ts`) holds them for the open soma and loads them again after change
-  events; the task list, the calendar (loaded on demand) and the counter in the rail read it,
-  and ticking goes through it. The stages (overdue, today, due within 3 days, later) are worked
-  out in `lib/tasks.ts` against the local day, which moves on at midnight; the editor and the
-  reading view mark dates with them. The label of a task (text without date and `#task`)
-  exists in TypeScript and Go with a shared test catalog, like synapses.
+- **Tasks** come from the server's index (`GET …/tasks`). One store (`lib/state/tasks.svelte.ts`)
+  holds them for the open soma and loads them again after change events; the task list, the
+  calendar (loaded on demand) and the count in the sidebar read it, and ticking goes through it.
+  The stages (overdue, today, due within 3 days, later) are worked out in `lib/tasks.ts` against
+  the local day, which moves on at midnight; the editor and the reading view mark dates with them.
+  The label of a task (text without date and `#task`) exists in TypeScript and Go with a shared
+  test catalog, like synapses. Each soma can switch off tasks and calendar, and the admins the
+  tutorials for the whole server: the app then hides the ways to them, while the API stays as it
+  is.
 - All texts are in `web/src/lib/strings.ts` (English). Colors come only from design tokens, with
-  thirteen designs in light and dark; the four drawn ones add a style sheet of their own
-  (`styles/sketch.css`).
+  eight palettes, each light, dark and for OLED screens. What grows behind the app is in
+  `lib/living`: `growth.ts` draws it from the time each tree has, `stage.ts` runs it on a canvas
+  behind the app and `Living.svelte` tells it about the mouse, writing and the notes.
 - **Offline** comes from a service worker (`web/src/sw.ts`, built as `sw.js` with the list of
   hashed assets). It keeps the app shell, and the answers of the account (`/api/auth/me`, the
   somas, trees, notes and files fetched lately) in one cache that belongs to that account: it
@@ -321,7 +340,11 @@ internal/server/   route table with access levels, API and admin handlers, middl
 web/               Svelte 5 frontend (Vite), embedded into the binary via go:embed
   src/lib/editor/  CodeMirror 6 setup, live preview, synapse syntax
   src/lib/drawing/ drawings: scene, courses of lines (path.ts), SVG file format, sketchy strokes, rendering, editor state
-  src/lib/         Markdown rendering + sanitizing, synapse resolution, state, UI strings
+  src/lib/living/  what grows behind the app
+  src/lib/state/   state of the app, the open note, tasks, layout, connection and settings
+  src/lib/         Markdown rendering + sanitizing, synapse resolution, UI strings
+  src/components/  the views, lists and dialogs
+  src/styles/      design tokens (light, dark, OLED; eight colors) and shared styles
 docs/              guides, architecture, API description (openapi.yaml)
 deploy/helm/       the Helm chart
 scripts/           SBOM and VEX generation
