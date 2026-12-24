@@ -119,6 +119,22 @@ func TestTaskReminders(t *testing.T) {
 	if got := subjects(delivered(s, relay)); len(got) != 1 || got[0] != "ben@example.org: Due in 2 days: Water the beds" {
 		t.Errorf("third day: %v", got)
 	}
+
+	// A soma with its tasks switched off reminds of nothing; without a
+	// calendar the button leads to the overview.
+	expect(t, admin.do("POST", base+"/notes/Cat.md", `{"content":"- [ ] Feed the cat 📅 2026-12-11"}`), 201, "")
+	expect(t, admin.do("PUT", base+"/settings", `{"tasks":false}`), 200, "")
+	s.sendTaskReminders(ctx, morning.Add(72*time.Hour))
+	if got := subjects(delivered(s, relay)); len(got) != 0 {
+		t.Errorf("tasks switched off: %v", got)
+	}
+	expect(t, admin.do("PUT", base+"/settings", `{"tasks":true,"calendar":false}`), 200, "")
+	s.sendTaskReminders(ctx, morning.Add(96*time.Hour))
+	got = delivered(s, relay)
+	if len(got) != 1 || !strings.Contains(got[0].text, "Feed the cat") ||
+		!strings.Contains(got[0].text, "Open the tasks: https://notes.example.org/s/"+testSoma+"/tasks") {
+		t.Errorf("calendar switched off: %v", got)
+	}
 }
 
 func TestDueStatus(t *testing.T) {

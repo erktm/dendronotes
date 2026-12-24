@@ -27,12 +27,13 @@ const (
 	KindSignupExists    = "signup-exists"
 	KindTwoFactor       = "two-factor"
 	KindTaskReminder    = "task-reminder"
+	KindBroadcast       = "broadcast"
 )
 
 // Kinds lists every kind (the renderer parses them all at start).
 var Kinds = []string{
 	KindShared, KindDigest, KindPasswordChanged, KindTokenCreated, KindEmailChanged, KindWelcome, KindReset, KindTest,
-	KindSignupConfirm, KindSignupExists, KindTwoFactor, KindTaskReminder,
+	KindSignupConfirm, KindSignupExists, KindTwoFactor, KindTaskReminder, KindBroadcast,
 }
 
 // Data fills the templates. Common fields come first; the others belong to
@@ -59,6 +60,10 @@ type Data struct {
 	// task-reminder: how many are overdue and due soon (Tasks included),
 	// and how many of them Tasks leaves out.
 	OverdueCount, SoonCount, More int
+	NoCalendar                    bool // task-reminder: the button opens the task overview
+	// broadcast: the subject and the text an admin wrote.
+	Title string
+	Body  []Paragraph
 
 	Subject string // set by Render for the HTML title
 }

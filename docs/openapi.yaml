@@ -153,7 +153,7 @@ paths:
             `local` says whether the password form is offered to everyone (with
             DENDRONOTES_LOCAL_LOGIN=false only the admin account may use it);
             `sso` is null without OpenID Connect; `passwordReset` offers
-            "forgot password" (email is configured).
+            "forgot password" (e-mail is configured).
           content:
             application/json:
               schema:
@@ -273,10 +273,10 @@ paths:
         "429": { $ref: "#/components/responses/Error" }
   /api/auth/password/forgot:
     post:
-      summary: Ask for a link to reset the password by email
+      summary: Ask for a link to reset the password by e-mail
       description: >
         Only accounts that may sign in with a password of their own and have
-        an email address get a link, at most one every 5 minutes; it works
+        an e-mail address get a link, at most one every 5 minutes; it works
         once and for one hour. The answer is the same whether an account
         exists or not. Limited per client IP.
       security: []
@@ -288,17 +288,17 @@ paths:
               type: object
               required: [login]
               properties:
-                login: { type: string, maxLength: 254, description: User name or email address. }
+                login: { type: string, maxLength: 254, description: User name or e-mail address. }
       responses:
         "202": { description: Accepted (whatever the input). }
-        "404": { description: Email or password sign-in is not configured. }
+        "404": { description: E-mail or password sign-in is not configured. }
         "429": { $ref: "#/components/responses/Error" }
   /api/auth/password/reset:
     post:
-      summary: Set a new password with the token from a reset or welcome email
+      summary: Set a new password with the token from a reset or welcome e-mail
       description: >
         The token is spent; every session of the account ends and the account
-        gets a security notice by email. A weak password is refused before
+        gets a security notice by e-mail. A weak password is refused before
         the token is spent.
       security: []
       requestBody:
@@ -353,11 +353,11 @@ paths:
         "404": { description: OpenID Connect is not configured. }
   /api/me:
     patch:
-      summary: Change your display name, e-mail or email notifications
+      summary: Change your display name, e-mail or e-mail notifications
       description: >
         Accounts from an OpenID Connect provider or the directory get name and
         address from there (`managed_by_provider`); everyone may change the
-        email notifications. A changed address gets a notice at the old one.
+        e-mail notifications. A changed address gets a notice at the old one.
         An unknown time zone is refused (`invalid_time_zone`).
       requestBody:
         required: true
@@ -368,9 +368,9 @@ paths:
               properties:
                 displayName: { type: string }
                 email: { type: string }
-                mailComments: { type: boolean, description: Mentions and replies that stay unread by email. }
-                mailShares: { type: boolean, description: An email when a soma is shared with you. }
-                mailTasks: { type: boolean, description: "Each morning at 7:00, an email of the tasks due soon or overdue in the somas you may write in." }
+                mailComments: { type: boolean, description: Mentions and replies that stay unread by e-mail. }
+                mailShares: { type: boolean, description: An e-mail when a soma is shared with you. }
+                mailTasks: { type: boolean, description: "Each morning at 7:00, an e-mail of the tasks due soon or overdue in the somas you may write in." }
                 timeZone: { type: string, description: "Your IANA time zone for the reminders, such as Europe/Berlin; empty means UTC." }
       responses:
         "200": { description: The updated account., content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
@@ -867,7 +867,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/soma"
     get:
-      summary: The soma's settings for templates and daily notes
+      summary: The soma's settings for templates, daily notes and what it shows
       description: >
         The same for everyone with access; the defaults apply until an editor
         changes them. They live in the state database, never in the soma.
@@ -876,7 +876,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
     put:
-      summary: Change the soma's settings for templates and daily notes (editor)
+      summary: Change the soma's settings for templates, daily notes and what it shows (editor)
       description: >
         Fields left out keep their value. Nothing is created in the soma: the
         folders appear when someone first uses a template or the daily note.
@@ -2314,9 +2314,9 @@ paths:
                 username: { type: string }
                 displayName: { type: string }
                 email: { type: string }
-                password: { type: string, minLength: 10, description: Required unless a welcome email lets the person choose it. }
+                password: { type: string, minLength: 10, description: Required unless a welcome e-mail lets the person choose it. }
                 role: { type: string, enum: [admin, user] }
-                sendWelcome: { type: boolean, description: "Email the account its user name (needs an address and configured email); without a password, with a link to choose one (7 days)." }
+                sendWelcome: { type: boolean, description: "Sends the account its user name by e-mail (needs an address and configured e-mail); without a password, with a link to choose one (7 days)." }
       responses:
         "201": { description: Created., content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -2583,6 +2583,85 @@ paths:
       summary: Server state, storage, open somas and effective configuration (admin; secrets only as "(set)")
       responses:
         "200": { description: Server state. }
+  /api/admin/settings:
+    get:
+      summary: What the admins set for everyone on the server (admin)
+      responses:
+        "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/ServerSettings" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change what applies to everyone on the server (admin)
+      description: >
+        Fields left out keep their value. Open clients get a `server` event with
+        the settings; `/api/auth/me` tells them, too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerSettings" }
+      responses:
+        "200": { description: The stored settings., content: { application/json: { schema: { $ref: "#/components/schemas/ServerSettings" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/admin/broadcasts:
+    get:
+      summary: The latest 100 broadcasts sent by e-mail, newest first (admin)
+      responses:
+        "200":
+          description: Broadcasts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  broadcasts: { type: array, items: { $ref: "#/components/schemas/Broadcast" } }
+        "404": { description: E-mail is not configured (`not_available`). }
+    post:
+      summary: Send a message by e-mail to everyone, to groups or to single accounts (admin)
+      description: >
+        Every enabled account of the audience with an e-mail address gets one
+        message; an address shared by several accounts gets one. The messages
+        wait in the outbox and are sent in the background.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, message, to]
+              properties:
+                subject: { type: string, maxLength: 150 }
+                message:
+                  type: string
+                  maxLength: 5000
+                  description: Short Markdown as in banners (bold, italic, struck, code, links); blank lines separate paragraphs.
+                to: { $ref: "#/components/schemas/BroadcastAudience" }
+      responses:
+        "201": { description: Put into the outbox., content: { application/json: { schema: { $ref: "#/components/schemas/Broadcast" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { description: E-mail is not configured (`not_available`). }
+  /api/admin/broadcasts/recipients:
+    post:
+      summary: How many people an audience reaches, before anything is sent (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BroadcastAudience" }
+      responses:
+        "200":
+          description: The number of messages and the names of enabled accounts without an address.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recipients: { type: integer }
+                  withoutAddress: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { description: E-mail is not configured (`not_available`). }
   /api/admin/banners:
     get:
       summary: All banners, newest first (admin)
@@ -2628,11 +2707,11 @@ paths:
         "404": { description: No such banner. }
   /api/admin/mail/test:
     post:
-      summary: Send a test email to your own address at once (admin)
+      summary: Send a test e-mail to your own address at once (admin)
       responses:
         "200": { description: The relay took the message. }
-        "400": { description: Your account has no email address (`no_email`). }
-        "404": { description: Email is not configured. }
+        "400": { description: Your account has no e-mail address (`no_email`). }
+        "404": { description: E-mail is not configured. }
         "502": { description: "The relay refused or could not be reached (`mail_failed`, with `detail`)." }
   /api/admin/sso/check:
     post:
@@ -2719,7 +2798,7 @@ components:
       description: >
         A personal API token (dn_…), created in the profile. "read" tokens only
         read (GET); "write" tokens also change notes, folders and files. No
-        token manages anything: administration, sharing, renaming or deleting
+        token manages anything: the Admin Area, sharing, renaming or deleting
         somas, the trash's final deletion, the account, its two-factor sign-in
         and its tokens answer 403 `token_not_allowed`. Wrong tokens answer 401, and after a few of
         them 429.
@@ -2800,8 +2879,9 @@ components:
         user: { $ref: "#/components/schemas/User" }
         mode: { type: string, enum: [local, proxy] }
         logoutUrl: { type: string }
-        mail: { type: boolean, description: Email is configured. }
+        mail: { type: boolean, description: E-mail is configured. }
         version: { type: string, description: The version of dendronotes (signed in only). }
+        tutorials: { type: boolean, description: The app offers its tutorials (see /api/admin/settings). }
     User:
       type: object
       properties:
@@ -2846,6 +2926,31 @@ components:
         kind: { type: string, enum: [info, warning, critical] }
         dismissible: { type: boolean }
         revision: { type: integer, description: Grows when the text changes. }
+    BroadcastAudience:
+      type: object
+      description: Everyone, or groups and accounts together (the group Everyone means everyone).
+      properties:
+        everyone: { type: boolean }
+        groups: { type: array, items: { type: integer } }
+        users: { type: array, items: { type: integer } }
+    Broadcast:
+      type: object
+      properties:
+        id: { type: integer }
+        subject: { type: string }
+        message: { type: string }
+        to:
+          type: object
+          description: The names of groups and people when it was sent.
+          properties:
+            everyone: { type: boolean }
+            groups: { type: array, items: { type: string } }
+            people: { type: array, items: { type: string } }
+        recipients: { type: integer, description: Messages made. }
+        waiting: { type: integer, description: Messages still in the outbox. }
+        failed: { type: integer, description: Messages given up. }
+        createdBy: { $ref: "#/components/schemas/Person" }
+        createdAt: { type: string, format: date-time }
     BannerInput:
       type: object
       required: [message, kind, audience]
@@ -3002,6 +3107,18 @@ components:
         dailyTemplate:
           type: string
           description: The note a new daily note starts from, empty for none.
+        tasks:
+          type: boolean
+          description: >
+            The app shows the task overview and the reminders by e-mail count the
+            soma's tasks (default true). The task routes work either way.
+        calendar:
+          type: boolean
+          description: The app shows the soma's calendar (default true).
+    ServerSettings:
+      type: object
+      properties:
+        tutorials: { type: boolean, description: The app offers its tutorials (default true). }
     ShareLink:
       type: object
       required: [id, path, kind, createdAt]

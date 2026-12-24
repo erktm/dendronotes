@@ -1,5 +1,5 @@
 {{define "subject"}}{{if and (eq (len .Tasks) 1) (eq .More 0)}}{{with index .Tasks 0}}{{if .Overdue}}Overdue{{else}}{{.Status}}{{end}}: {{.Label}}{{end}}{{else if .OverdueCount}}{{.OverdueCount}} {{if eq .OverdueCount 1}}task{{else}}tasks{{end}} overdue{{if .SoonCount}}, {{.SoonCount}} due soon{{end}}{{else}}{{.SoonCount}} tasks due soon{{end}}{{end}}
-{{define "button"}}Open the calendar{{end}}
+{{define "button"}}Open the {{if .NoCalendar}}tasks{{else}}calendar{{end}}{{end}}
 {{define "text"}}{{if .OverdueCount}}{{if eq .OverdueCount 1}}A task is overdue{{else}}{{.OverdueCount}} tasks are overdue{{end}}{{if .SoonCount}}, and {{if eq .SoonCount 1}}one is{{else}}{{.SoonCount}} are{{end}} due soon{{end}}:{{else}}{{if eq .SoonCount 1}}A task is due soon{{else}}{{.SoonCount}} tasks are due soon{{end}}:{{end}}{{range .Tasks}}
 
 {{.Label}}

@@ -1,0 +1,10 @@
+{{define "subject"}}{{.Title}}{{end}}
+{{define "button"}}Open dendronotes{{end}}
+{{define "text"}}{{range $i, $p := .Body}}{{if $i}}
+
+{{end}}{{$p.Text}}{{end}}
+
+{{.Actor}}, administrator{{end}}
+{{define "span"}}{{if .URL}}<a href="{{.URL}}" style="color:#1c1c1b;">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<s>{{end}}{{if .Code}}<code style="padding:1px 4px;border-radius:3px;background:#f0f0ee;font-size:13px;">{{end}}{{.Text}}{{if .Code}}</code>{{end}}{{if .Strike}}</s>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}
+{{define "html"}}{{range .Body}}<p style="margin:0 0 12px;">{{range $i, $l := .}}{{if $i}}<br>{{end}}{{range $l}}{{template "span" .}}{{end}}{{end}}</p>
+{{end}}<p style="margin:0 0 12px;color:#6b6b68;">{{.Actor}}, administrator</p>{{end}}

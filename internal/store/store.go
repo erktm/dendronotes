@@ -407,6 +407,31 @@ var migrations = []string{
 		PRIMARY KEY (user_id, soma_id, task_key, due, stage)
 	) WITHOUT ROWID;
 	CREATE INDEX task_reminders_sent ON task_reminders(sent_at);`,
+	// 19: broadcasts: messages the admins send by email. audience is JSON
+	// with the names of the groups and people at that time; the messages in
+	// the outbox know their broadcast, failed counts those given up.
+	`CREATE TABLE broadcasts (
+		id         INTEGER PRIMARY KEY,
+		subject    TEXT NOT NULL,
+		message    TEXT NOT NULL,
+		audience   TEXT NOT NULL,
+		recipients INTEGER NOT NULL,
+		failed     INTEGER NOT NULL DEFAULT 0,
+		created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+		created_at INTEGER NOT NULL
+	);
+	ALTER TABLE mail_outbox ADD COLUMN broadcast_id INTEGER REFERENCES broadcasts(id) ON DELETE SET NULL;
+	CREATE INDEX mail_outbox_broadcast ON mail_outbox(broadcast_id) WHERE broadcast_id IS NOT NULL;`,
+	// 20: what a soma shows (its tasks and calendar can be switched off), and
+	// what the admins set for the whole server (one row, once changed).
+	`ALTER TABLE soma_settings ADD COLUMN tasks INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE soma_settings ADD COLUMN calendar INTEGER NOT NULL DEFAULT 1;
+	CREATE TABLE server_settings (
+		id         INTEGER PRIMARY KEY CHECK (id = 1),
+		tutorials  INTEGER NOT NULL,
+		updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+		updated_at INTEGER NOT NULL
+	);`,
 }
 
 // rebuilds are the migrations (by index) that recreate a table others refer

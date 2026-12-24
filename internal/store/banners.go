@@ -196,14 +196,7 @@ func (s *Store) DismissBanner(ctx context.Context, bannerID, userID int64) error
 // characters, no control characters but line breaks and tabs.
 func CleanBannerText(s string) (string, bool) {
 	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
-	n := 0
-	for _, r := range s {
-		n++
-		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f {
-			return "", false
-		}
-	}
-	return s, n > 0 && n <= MaxBannerRunes
+	return s, plainText(s, MaxBannerRunes, "\n\t")
 }
 
 func nullID(id int64) any {

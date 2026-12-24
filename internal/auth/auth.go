@@ -402,6 +402,18 @@ type MeResponse struct {
 	Mail bool `json:"mail"`
 	// Version of dendronotes (only for signed-in people).
 	Version string `json:"version,omitempty"`
+	// Tutorials tells whether the app offers them (the admins may switch them off).
+	Tutorials bool `json:"tutorials"`
+}
+
+// me describes an account that is signed in.
+func (a *Authenticator) me(ctx context.Context, u store.User) MeResponse {
+	set, err := a.store.ServerSettings(ctx)
+	if err != nil {
+		a.log.Error("reading server settings", "err", err)
+		set = store.DefaultServerSettings
+	}
+	return MeResponse{User: u, Mode: a.cfg.Mode, Mail: a.cfg.MailEnabled, Version: a.cfg.Version, Tutorials: set.Tutorials}
 }
 
 // HandleMe reports who is signed in (401 if nobody).
@@ -411,7 +423,9 @@ func (a *Authenticator) HandleMe(w http.ResponseWriter, r *http.Request) {
 		a.unauthorized(w)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, MeResponse{User: id.user, Mode: a.cfg.Mode, LogoutURL: a.logoutURL(id.user), Mail: a.cfg.MailEnabled, Version: a.cfg.Version})
+	me := a.me(r.Context(), id.user)
+	me.LogoutURL = a.logoutURL(id.user)
+	httpx.WriteJSON(w, http.StatusOK, me)
 }
 
 // logoutURL is where the browser goes after signing out of dendronotes: the
@@ -592,7 +606,7 @@ func (a *Authenticator) startSessionAs(w http.ResponseWriter, r *http.Request, u
 	a.counted(via, true)
 	a.log.Info("login", "ip", ip, "user", u.Username, "via", detail)
 	a.store.Audit(r.Context(), store.AuditEntry{ActorID: u.ID, Actor: u.Username, Action: "login", Detail: detail, IP: ip})
-	httpx.WriteJSON(w, http.StatusOK, MeResponse{User: u, Mode: a.cfg.Mode, Mail: a.cfg.MailEnabled, Version: a.cfg.Version})
+	httpx.WriteJSON(w, http.StatusOK, a.me(r.Context(), u))
 }
 
 // HandleLogout ends the session. In proxy mode it returns the URL the

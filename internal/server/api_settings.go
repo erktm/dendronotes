@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -15,8 +16,8 @@ import (
 // maxDailyFormat bounds the length of a daily note's name format.
 const maxDailyFormat = 100
 
-// handleSomaSettings returns the soma's settings for templates and daily
-// notes (everyone with access uses them).
+// handleSomaSettings returns the soma's settings for templates, daily notes
+// and what it shows (everyone with access uses them).
 func (s *Server) handleSomaSettings(w http.ResponseWriter, r *http.Request) {
 	sm, _ := somaOf(r)
 	v, err := s.store.SomaSettingsOf(r.Context(), sm.ID)
@@ -27,8 +28,8 @@ func (s *Server) handleSomaSettings(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, v)
 }
 
-// handleSetSomaSettings changes the soma's settings for templates and daily
-// notes (editor). Fields left out keep their value. Nothing is created in the
+// handleSetSomaSettings changes the soma's settings for templates, daily
+// notes and what it shows (editor). Fields left out keep their value. Nothing is created in the
 // soma: the folders appear when a daily note or template is first used.
 func (s *Server) handleSetSomaSettings(w http.ResponseWriter, r *http.Request) {
 	sm, _ := somaOf(r)
@@ -37,6 +38,8 @@ func (s *Server) handleSetSomaSettings(w http.ResponseWriter, r *http.Request) {
 		DailyFolder     *string `json:"dailyFolder"`
 		DailyFormat     *string `json:"dailyFormat"`
 		DailyTemplate   *string `json:"dailyTemplate"`
+		Tasks           *bool   `json:"tasks"`
+		Calendar        *bool   `json:"calendar"`
 	}
 	if err := httpx.DecodeJSON(w, r, &body, 8<<10); err != nil {
 		httpx.WriteDecodeError(w, err)
@@ -83,6 +86,12 @@ func (s *Server) handleSetSomaSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		v.DailyTemplate = p
 	}
+	if body.Tasks != nil {
+		v.Tasks = *body.Tasks
+	}
+	if body.Calendar != nil {
+		v.Calendar = *body.Calendar
+	}
 	me, _ := auth.UserFrom(r.Context())
 	if err := s.store.SetSomaSettings(r.Context(), sm.ID, v, me.ID); err != nil {
 		s.internalError(w, r, "storing soma settings", err)
@@ -91,6 +100,46 @@ func (s *Server) handleSetSomaSettings(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "soma.settings", sm.ID, "")
 	// Open clients load the settings again.
 	runtimeOf(r).Hub.Publish(events.Event{Name: "settings", Data: map[string]string{"soma": sm.ID}})
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+// handleAdminSettings returns what the admins set for the whole server.
+func (s *Server) handleAdminSettings(w http.ResponseWriter, r *http.Request) {
+	v, err := s.store.ServerSettings(r.Context())
+	if err != nil {
+		s.internalError(w, r, "reading server settings", err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+// handleAdminSetSettings changes them. Fields left out keep their value; open
+// clients follow at once, everyone learns them with /api/auth/me.
+func (s *Server) handleAdminSetSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Tutorials *bool `json:"tutorials"`
+	}
+	if err := httpx.DecodeJSON(w, r, &body, 4<<10); err != nil {
+		httpx.WriteDecodeError(w, err)
+		return
+	}
+	v, err := s.store.ServerSettings(r.Context())
+	if err != nil {
+		s.internalError(w, r, "reading server settings", err)
+		return
+	}
+	if body.Tutorials != nil {
+		v.Tutorials = *body.Tutorials
+	}
+	me, _ := auth.UserFrom(r.Context())
+	if err := s.store.SetServerSettings(r.Context(), v, me.ID); err != nil {
+		s.internalError(w, r, "storing server settings", err)
+		return
+	}
+	s.audit(r, "server.settings", "", fmt.Sprintf("tutorials: %t", v.Tutorials))
+	for _, rt := range s.somas.Running() {
+		rt.Hub.Publish(events.Event{Name: "server", Data: v})
+	}
 	httpx.WriteJSON(w, http.StatusOK, v)
 }
 

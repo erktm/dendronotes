@@ -118,6 +118,7 @@ func TestRenderEveryKind(t *testing.T) {
 			{Label: "Water the beds", Note: "Garden", Soma: evil, Due: "Dec 6, 2026", Status: "Due tomorrow", URL: "https://notes.example.org/s/abc/n/Garden.md"},
 		},
 		OverdueCount: 1, SoonCount: 1,
+		Title: evil, Body: ParseMarkup(evil+"\n\n["+evil+"](https://example.org)", ""),
 	}
 	for _, k := range Kinds {
 		m, err := r.Render(k, "anna@example.org", d)
@@ -175,6 +176,9 @@ func TestRenderEveryKind(t *testing.T) {
 			!strings.Contains(m.Text, "Open the calendar: https://x/s/abc/calendar") {
 			t.Errorf("task reminder %q: %v %q\n%s", c.subject, err, m.Subject, m.Text)
 		}
+	}
+	if m, _ := r.Render(KindTaskReminder, "anna@example.org", Data{Name: "Anna", URL: "https://x/s/abc/tasks", NoCalendar: true, Tasks: d.Tasks[:1], OverdueCount: 1}); !strings.Contains(m.Text, "Open the tasks: https://x/s/abc/tasks") {
+		t.Errorf("task reminder without a calendar:\n%s", m.Text)
 	}
 	if _, err := r.Render("nope", "a@example.org", d); err == nil {
 		t.Error("unknown kind rendered")

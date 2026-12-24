@@ -119,6 +119,11 @@ func (s *Server) queueMailTo(ctx context.Context, addr, name, kind string, d mai
 		s.log.Error("queueing email", "kind", kind, "err", err)
 		return
 	}
+	s.wakeMail()
+}
+
+// wakeMail tells the worker that something waits in the outbox.
+func (s *Server) wakeMail() {
 	select {
 	case s.mail.wake <- struct{}{}:
 	default:
@@ -201,7 +206,7 @@ func (s *Server) deliverOne(ctx context.Context, om store.OutMail) {
 	if mail.IsPermanent(err) || time.Since(om.CreatedAt) > mailGiveUp {
 		s.log.Error("email given up", "kind", om.Kind, "id", om.ID, "attempts", om.Attempts+1, "err", err)
 		s.metrics.mails.Inc(om.Kind, "dropped")
-		if err := s.store.MailDone(ctx, om.ID); err != nil {
+		if err := s.store.MailDropped(ctx, om.ID); err != nil {
 			s.log.Error("removing an email", "err", err)
 		}
 		return

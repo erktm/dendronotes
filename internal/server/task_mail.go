@@ -19,7 +19,8 @@ import (
 // naming the open tasks with a date that are overdue or due within the next
 // days. Each task is named once per date and stage (due soon, overdue), so a
 // task shows up when it comes close and again when its day has passed, and
-// moving the date starts over. The mail loop checks every reminderEvery
+// moving the date starts over. Somas whose tasks are switched off stay out.
+// The mail loop checks every reminderEvery
 // which accounts have reached reminderHour in their time zone and had no
 // run that day.
 
@@ -170,19 +171,31 @@ func (s *Server) remind(ctx context.Context, u store.User, today string, cache m
 			Due: dayText(f.t.Due), Status: dueStatus(f.t.Due, today), Overdue: overdue, URL: s.noteLink(f.soma.ID, f.t.Path),
 		})
 	}
+	// The button opens the calendar, or the overview where that is switched off.
 	d.URL = s.somaLink(fresh[0].SomaID) + "/calendar"
+	if set, err := s.store.SomaSettingsOf(ctx, fresh[0].SomaID); err == nil && !set.Calendar {
+		d.URL, d.NoCalendar = s.somaLink(fresh[0].SomaID)+"/tasks", true
+	}
 	s.queueMail(ctx, u, mail.KindTaskReminder, d)
 }
 
 // openDated returns a soma's open tasks with a date, read from its index
-// once per run (nil when the soma cannot be read; the run goes on without
-// it). A soma that was closed is opened and its index brought up to date
+// once per run (nil when the soma has its tasks switched off or cannot be
+// read; the run goes on without it). A soma that was closed is opened and its index brought up to date
 // first, so changes made meanwhile count.
 func (s *Server) openDated(ctx context.Context, sm store.Soma, cache map[string][]index.Task) []index.Task {
 	if ts, ok := cache[sm.ID]; ok {
 		return ts
 	}
 	cache[sm.ID] = nil
+	set, err := s.store.SomaSettingsOf(ctx, sm.ID)
+	if err != nil {
+		s.log.Error("reading soma settings for task reminders", "soma", sm.ID, "err", err)
+		return nil
+	}
+	if !set.Tasks {
+		return nil
+	}
 	rt, err := s.somas.Acquire(sm)
 	if err != nil {
 		s.log.Error("opening a soma for task reminders", "soma", sm.ID, "err", err)

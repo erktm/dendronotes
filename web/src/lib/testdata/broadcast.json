@@ -1,0 +1,21 @@
+[
+  {"name": "plain", "src": "Maintenance tonight.", "want": [[[{"text": "Maintenance tonight."}]]]},
+  {"name": "paragraphs and lines", "src": "One\ntwo\n\nThree", "want": [[[{"text": "One"}], [{"text": "two"}]], [[{"text": "Three"}]]]},
+  {"name": "bold and italic", "src": "**Update** at _eight_, *not* nine", "want": [[[{"text": "Update", "bold": true}, {"text": " at "}, {"text": "eight", "italic": true}, {"text": ", "}, {"text": "not", "italic": true}, {"text": " nine"}]]]},
+  {"name": "nested", "src": "**bold *both*** x", "want": [[[{"text": "bold ", "bold": true}, {"text": "both", "bold": true, "italic": true}, {"text": " x"}]]]},
+  {"name": "all three", "src": "***both***", "want": [[[{"text": "both", "bold": true, "italic": true}]]]},
+  {"name": "italic around bold", "src": "*a **b***", "want": [[[{"text": "a ", "italic": true}, {"text": "b", "bold": true, "italic": true}]]]},
+  {"name": "struck", "src": "~~old~~ new ~x~", "want": [[[{"text": "old", "strike": true}, {"text": " new ~x~"}]]]},
+  {"name": "code keeps marks", "src": "run `a *b* c` now", "want": [[[{"text": "run "}, {"text": "a *b* c", "code": true}, {"text": " now"}]]]},
+  {"name": "marks that are none", "src": "2 * 3 * 4 and snake_case_name and **open", "want": [[[{"text": "2 * 3 * 4 and snake_case_name and **open"}]]]},
+  {"name": "escapes", "src": "\\*no\\* \\[x](y)", "want": [[[{"text": "*no* [x](y)"}]]]},
+  {"name": "link", "src": "See [the **docs**](https://example.org/a_b_c) first", "want": [[[{"text": "See "}, {"text": "the ", "url": "https://example.org/a_b_c"}, {"text": "docs", "bold": true, "url": "https://example.org/a_b_c"}, {"text": " first"}]]]},
+  {"name": "bare address", "src": "See https://example.org/a_b_c. (Or https://example.org/x)", "want": [[[{"text": "See "}, {"text": "https://example.org/a_b_c", "url": "https://example.org/a_b_c"}, {"text": ". (Or "}, {"text": "https://example.org/x", "url": "https://example.org/x"}, {"text": ")"}]]]},
+  {"name": "address in brackets", "src": "<https://example.org/q?a=1&b=2>", "want": [[[{"text": "https://example.org/q?a=1&b=2", "url": "https://example.org/q?a=1&b=2"}]]]},
+  {"name": "path on this server", "src": "[Open](/s/abc)", "want": [[[{"text": "Open", "url": "/s/abc"}]]]},
+  {"name": "another host by path", "src": "[Open](//evil.example)", "want": [[[{"text": "Open"}]]]},
+  {"name": "script address", "src": "[x](javascript:alert(1))", "want": [[[{"text": "[x](javascript:alert(1))"}]]]},
+  {"name": "mail address", "src": "[x](mailto:a@example.org)", "want": [[[{"text": "x"}]]]},
+  {"name": "html stays text", "src": "<img src=x onerror=alert(1)> <b>b</b>", "want": [[[{"text": "<img src=x onerror=alert(1)> <b>b</b>"}]]]},
+  {"name": "entities", "src": "a &lt;b&gt; &amp; c &nope;", "want": [[[{"text": "a <b> & c &nope;"}]]]}
+]

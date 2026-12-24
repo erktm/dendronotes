@@ -39,9 +39,10 @@ func (s *Store) EnqueueMail(ctx context.Context, m OutMail) (int64, error) {
 }
 
 // DueMails returns up to limit messages whose time has come, oldest first.
+// Broadcasts come last: a password link must not wait behind them.
 func (s *Store) DueMails(ctx context.Context, limit int) ([]OutMail, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, to_addr, to_name, subject, text, html, created_at, attempts, next_at, last_error
-		FROM mail_outbox WHERE next_at <= ? ORDER BY id LIMIT ?`, s.unixNow(), limit)
+		FROM mail_outbox WHERE next_at <= ? ORDER BY broadcast_id IS NOT NULL, id LIMIT ?`, s.unixNow(), limit)
 	if err != nil {
 		return nil, err
 	}
