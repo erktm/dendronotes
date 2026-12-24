@@ -1,5 +1,6 @@
 <script lang="ts">
   import BannerList from './BannerList.svelte'
+  import BroadcastDialog from './BroadcastDialog.svelte'
   import Icon from './Icon.svelte'
   import * as admin from '../lib/api/admin'
   import type { Banner, BannerAudience, BannerInput, BannerKind } from '../lib/api/admin'
@@ -133,6 +134,17 @@
     }
   }
 
+  // --- The same text as an e-mail -------------------------------------------
+
+  let broadcast: BroadcastDialog | undefined = $state()
+  const mailBanner = (b: Banner) =>
+    void broadcast?.open({
+      message: b.message,
+      everyone: b.audience === 'everyone',
+      groups: b.audience === 'group' && b.groupId ? [b.groupId] : [],
+      admins: b.audience === 'admins',
+    })
+
   const audienceText = (b: Banner) => (b.audience === 'group' ? (b.groupName ?? t.bannerAudiences.group) : t.bannerAudiences[b.audience])
 </script>
 
@@ -164,6 +176,7 @@
             {/if}
             {#if !b.dismissible}<span>{t.bannerFixed}</span>{/if}
             <span class="spacer"></span>
+            {#if app.mailEnabled}<button type="button" class="admin-btn" onclick={() => mailBanner(b)}>{t.broadcasts.fromBanner}</button>{/if}
             <button type="button" class="admin-btn" onclick={() => open(b)}>{t.edit}</button>
             <button type="button" class="admin-btn danger" onclick={() => void remove(b)}>{t.deleteBanner}</button>
           </div>
@@ -237,6 +250,8 @@
     </div>
   </form>
 </dialog>
+
+{#if app.mailEnabled}<BroadcastDialog bind:this={broadcast} />{/if}
 
 <style>
   .intro {

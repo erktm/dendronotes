@@ -15,8 +15,8 @@
   import { comments } from '../lib/state/comments.svelte'
   import { anchorFromRendered, CONTEXT, findAnchor, type Anchor } from '../lib/anchors'
   import { cssVars } from '../lib/actions'
-  import { iconPath } from './Icon.svelte'
-  import { isDrawingPath } from '../lib/drawing/paths'
+  import { drawingTitle, isDrawingPath } from '../lib/drawing/paths'
+  import { pencil } from '../lib/drawing/pencil'
   import { readFrontMatter } from '../lib/frontmatter'
   import { PropertiesModel } from '../lib/properties.svelte'
   import Properties from './Properties.svelte'
@@ -42,12 +42,12 @@
     searchTag: (tag) => app.openSearch(`#${tag}`),
     openSynapse: (target) => void app.openSynapse(target, false, session.path),
     resolve: (target) => app.resolveSynapse(target, false, session.path),
-    setText: (on) => (settings.propertiesText = on),
+    setText: (on) => (session.propertiesText = on),
   })
   $effect.pre(() => {
     propsModel.fm = readFrontMatter(session.content)
     propsModel.readOnly = session.readOnly
-    propsModel.asText = settings.propertiesText
+    propsModel.asText = session.propertiesText
   })
 
   // --- Embedded notes (![[Note]], ![[Note#Heading]]) ---------------------
@@ -105,10 +105,7 @@
   })
 
   // --- Drawings (![[Plan.drawing.svg]]) -----------------------------------
-  // Drawn in place from their scene; a click edits them (writers) or shows
-  // them large (everyone else, and the button in the corner).
-
-  let viewing = $state<string | null>(null)
+  // Drawn in place from their scene; a click shows them large, their pencil edits them.
 
   /** Changes when a drawing file changes, so embeds load it again. */
   const drawingStamp = $derived(
@@ -124,29 +121,20 @@
       const version = app.entries.find((e) => e.path === path)?.mtime
       if (host.dataset.filled === String(version)) continue
       host.dataset.filled = String(version)
-      if (!host.querySelector('.drawing-zoom')) host.append(zoomButton())
       const label = host.querySelector('img')?.alt || path
+      const large = strings.drawing.showLarge(drawingTitle(path))
+      host.title = large
+      if (app.can.write && !host.querySelector('.drawing-edit')) host.append(pencil(() => void app.navigate(path)))
       // The drawing code loads with the first drawing shown.
-      void import('../lib/drawing/embed').then((m) => m.fillDrawing(host, path, version, label))
+      void import('../lib/drawing/embed')
+        .then((m) => m.fillDrawing(host, path, version, label))
+        .then((drawn) => {
+          const picture = host.querySelector(drawn ? 'svg.dn-drawing' : 'img')
+          picture?.setAttribute('tabindex', '0')
+          picture?.setAttribute('role', 'button')
+          picture?.setAttribute('aria-label', large)
+        })
     }
-  }
-
-  function zoomButton(): HTMLButtonElement {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = 'drawing-zoom'
-    b.title = strings.drawing.fullscreen
-    b.setAttribute('aria-label', strings.drawing.fullscreen)
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    svg.setAttribute('viewBox', '0 0 24 24')
-    svg.setAttribute('width', '16')
-    svg.setAttribute('height', '16')
-    svg.setAttribute('aria-hidden', 'true')
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    p.setAttribute('d', iconPath('expand'))
-    svg.append(p)
-    b.append(svg)
-    return b
   }
 
   $effect(() => {
@@ -177,9 +165,7 @@
       const drawing = target.closest<HTMLElement>('.drawing-embed[data-drawing]')
       if (drawing) {
         e.preventDefault()
-        const path = drawing.dataset.drawing ?? ''
-        if (target.closest('.drawing-zoom') || !app.can.write) viewing = path
-        else void app.navigate(path)
+        app.showLarge(drawing.dataset.drawing ?? '')
         return
       }
       const a = target.closest('a')
@@ -187,7 +173,7 @@
         const id = threadAt(e.clientX, e.clientY)
         if (id !== null && window.getSelection()?.isCollapsed !== false) {
           comments.active = id
-          app.commentsOpen = true
+          app.showComments()
         }
         return
       }
@@ -199,8 +185,21 @@
         node.querySelector(`[id="${CSS.escape(a.getAttribute('href')!.slice(1))}"]`)?.scrollIntoView({ block: 'start' })
       }
     }
+    const onkeydown = (e: KeyboardEvent) => {
+      const target = e.target as Element
+      const drawing = target.closest<HTMLElement>('.drawing-embed[data-drawing]')
+      if (!drawing || target.closest('.drawing-edit') || (e.key !== 'Enter' && e.key !== ' ')) return
+      e.preventDefault()
+      app.showLarge(drawing.dataset.drawing ?? '')
+    }
     node.addEventListener('click', onclick)
-    return { destroy: () => node.removeEventListener('click', onclick) }
+    node.addEventListener('keydown', onkeydown)
+    return {
+      destroy() {
+        node.removeEventListener('click', onclick)
+        node.removeEventListener('keydown', onkeydown)
+      },
+    }
   }
 
   /** The last top-level block starting at or before a source line. */
@@ -351,7 +350,7 @@
     if (!selection) return
     comments.draft = selection.anchor
     comments.draftFocus++
-    app.commentsOpen = true
+    app.showComments()
     selection = null
     window.getSelection()?.removeAllRanges()
   }
@@ -372,7 +371,7 @@
   })
 </script>
 
-<div class="note-surface" class:serif={settings.noteFont === 'serif'} class:readable={settings.readableWidth} bind:this={surface}>
+<div class="note-surface" class:serif={settings.noteFont === 'serif'} bind:this={surface}>
   <!-- The title, as in the editor: the file name, not part of the text. -->
   <div class="note-title in-reading"><h1 class="note-title-text">{displayName(session.path)}</h1></div>
   {#if propsModel.fm}
@@ -380,11 +379,6 @@
   {/if}
   <!-- Sanitized by DOMPurify in renderMarkdown. -->
   <article class="reading" bind:this={article} use:interactions>{@html html}</article>
-  {#if viewing}
-    {#await import('./DrawingLightbox.svelte') then { default: DrawingLightbox }}
-      <DrawingLightbox path={viewing} onclose={() => (viewing = null)} />
-    {/await}
-  {/if}
   {#if selection}
     <button
       type="button"

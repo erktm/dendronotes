@@ -82,8 +82,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--depth) * 14px);
+    height: var(--row);
+    padding: 0 4px 0 calc(4px + var(--depth) * 16px);
     color: var(--text-muted);
   }
   .spacer {

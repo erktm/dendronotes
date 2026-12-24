@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import Avatar from './Avatar.svelte'
   import Icon from './Icon.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { layout } from '../lib/state/layout.svelte'
   import { live } from '../lib/state/live.svelte'
   import { notifications } from '../lib/state/notifications.svelte'
   import { comments } from '../lib/state/comments.svelte'
@@ -49,11 +51,13 @@
   const who = (n: Notification) => (n.actor ? n.actor.displayName || n.actor.username : t.someone)
   const what = (n: Notification) => (n.kind === 'mention' ? t.mention : t.reply)(who(n), displayName(n.path))
 
-  function go(n: Notification) {
+  async function go(n: Notification) {
     open = false
     if (!n.read) void notifications.read([n.id])
     if (n.somaId !== app.somaId || router.notePath !== n.path || router.view !== 'soma') router.goNote(n.somaId, n.path)
-    app.commentsOpen = true
+    layout.uncover()
+    await tick() // the note opens first, then its comments beside it
+    app.showComments()
     comments.show(n.threadId)
   }
 </script>
@@ -85,7 +89,7 @@
         <ul>
           {#each notifications.list as n (n.id)}
             <li>
-              <button type="button" class="item" class:unread={!n.read} onclick={() => go(n)}>
+              <button type="button" class="item" class:unread={!n.read} onclick={() => void go(n)}>
                 {#if n.actor}
                   <Avatar id={n.actor.id} name={who(n)} avatar={n.actor.avatar ?? undefined} size={28} />
                 {:else}
@@ -117,7 +121,7 @@
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 50%;
     background: transparent;
     color: var(--text-muted);
     cursor: pointer;
@@ -126,6 +130,12 @@
   .bell[aria-expanded='true'] {
     background: var(--bg-hover);
     color: var(--text);
+  }
+  @media (max-width: 760px), (pointer: coarse) {
+    .bell {
+      width: 40px;
+      height: 40px;
+    }
   }
   .badge {
     position: absolute;
@@ -141,12 +151,13 @@
     font-weight: 700;
     line-height: 16px;
   }
+  /* Above the button and over the columns, which cut off what leaves them. */
   .popover {
-    position: absolute;
+    position: fixed;
     z-index: 30;
-    top: calc(100% + 6px);
-    right: -40px;
-    width: min(92vw, 360px);
+    bottom: calc(var(--foot) + 10px);
+    left: 14px;
+    width: min(calc(100vw - 28px), 360px);
     max-height: 70vh;
     overflow: auto;
     border: 1px solid var(--line);

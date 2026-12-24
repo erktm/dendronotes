@@ -3,7 +3,6 @@
   import Icon from './Icon.svelte'
   import Editor from './Editor.svelte'
   import ReadingView from './ReadingView.svelte'
-  import StatusBar from './StatusBar.svelte'
   import AttachmentView from './AttachmentView.svelte'
   import { app } from '../lib/state/app.svelte'
   import { isDrawingPath } from '../lib/drawing/paths'
@@ -65,16 +64,26 @@
         <Editor {session} visible={viewOf(session) !== 'read'} />
       {/key}
     </div>
-    <!-- Also while reading: who else is in the note, and its length. -->
-    <StatusBar {session} />
   </div>
+  {#if app.large}
+    {#await import('./DrawingLightbox.svelte') then { default: DrawingLightbox }}
+      <DrawingLightbox path={app.large} />
+    {/await}
+  {/if}
 {/if}
 
 <style>
+  /* Only what takes a while says so. */
   .loading {
     padding: var(--space-8);
     color: var(--text-faint);
     text-align: center;
+    animation: late 0.2s 0.3s backwards;
+  }
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
   }
   .note {
     display: flex;

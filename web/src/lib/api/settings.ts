@@ -1,4 +1,4 @@
-// A soma's settings for templates and daily notes: the same for everyone
+// A soma's settings for templates, daily notes and what it shows: the same for everyone
 // with access, kept on the server (never in the soma); editors change them.
 import { request } from './client'
 import { somaBase } from './base'
@@ -12,6 +12,10 @@ export interface SomaSettings {
   dailyFormat: string
   /** The note a new daily note starts from ('' for none). */
   dailyTemplate: string
+  /** The soma has a task overview. */
+  tasks: boolean
+  /** The soma has a calendar. */
+  calendar: boolean
 }
 
 /** What applies until an editor changes it (the same as the server's). */
@@ -20,6 +24,8 @@ export const DEFAULT_SETTINGS: SomaSettings = {
   dailyFolder: 'Journal',
   dailyFormat: 'YYYY-MM-DD',
   dailyTemplate: '',
+  tasks: true,
+  calendar: true,
 }
 
 export const getSettings = () => request<SomaSettings>('GET', `${somaBase()}/settings`)

@@ -66,6 +66,7 @@
     if (node && app.can.organize) {
       items.push(
         { label: strings.tree.rename, icon: 'pencil', action: () => (app.edit = { kind: 'rename', path: node.path }) },
+        { label: strings.tree.moveTo, icon: 'folder-open', action: () => (moving = [node.path]) },
         {
           label: strings.tree.delete,
           icon: 'trash',
@@ -196,8 +197,15 @@
   .tree {
     flex: 1;
     overflow: auto;
-    padding: var(--space-2) var(--space-2) var(--space-6);
+    padding: 0 14px var(--space-6);
     border-radius: 8px;
+  }
+  /* Where there is little height all of the sidebar scrolls at once (Places.svelte). */
+  @media (max-width: 760px), (max-height: 640px) {
+    .tree {
+      overflow: visible;
+      padding-bottom: var(--space-3);
+    }
   }
   .tree.drop {
     box-shadow: inset 0 0 0 1.5px var(--accent);

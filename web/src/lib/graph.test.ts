@@ -35,7 +35,7 @@ describe('selectGraph', () => {
     expect(s.nodes.find((n) => n.id === 'Plans/Beds.drawing.svg')).toMatchObject({ label: 'Beds', drawing: true, degree: 1 })
     expect(s.nodes.find((n) => n.id === 'A.md')!.degree).toBe(3)
     expect(s.edges.filter((e) => e.embed)).toEqual([{ source: 'A.md', target: 'Plans/Beds.drawing.svg', embed: true }])
-    expect(counts(s)).toEqual({ notes: 6, drawings: 2, synapses: 4 })
+    expect(counts(s)).toEqual({ notes: 5, drawings: 2, synapses: 4 })
     // Without drawings, or without what stands alone.
     expect(selectGraph(withDrawings, { ...all, drawings: false }, null).nodes.some((n) => n.drawing)).toBe(false)
     expect(selectGraph(withDrawings, { ...all, orphans: false }, null).nodes.map((n) => n.id)).not.toContain('Unused.drawing.svg')

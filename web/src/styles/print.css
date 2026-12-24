@@ -7,26 +7,28 @@
   :root,
   :root [data-palette] {
     color-scheme: light;
-    --bg: #ffffff;
-    --bg-raised: #ffffff;
-    --bg-sunken: #f4f4f2;
-    --text: #1c1c1b;
-    --text-muted: #55554f;
-    --text-faint: #77776f;
-    --line: #d9d9d4;
-    --code-bg: #f4f4f2;
+    --bg: #ffffff !important;
+    --bg-raised: #ffffff !important;
+    --bg-sunken: #f4f4f2 !important;
+    --text: #1c1c1b !important;
+    --text-muted: #55554f !important;
+    --text-faint: #77776f !important;
+    --line: #d9d9d4 !important;
+    --code-bg: #f4f4f2 !important;
   }
   html,
   body {
     height: auto !important;
     background: #ffffff !important;
   }
-  .rail,
-  .sidebar-slot,
-  .scrim,
-  .topbar,
-  .panel,
-  .statusbar,
+  .toolbar,
+  .sidebar,
+  .col-left,
+  .col-right,
+  .wires,
+  .living,
+  .pathbar,
+  .capsule,
   .banners,
   .toasts,
   .comment-on,
@@ -36,9 +38,8 @@
   .frame,
   .frame-main,
   .shell,
-  .main,
-  .workspace,
-  .content,
+  .columns,
+  .col-main,
   .note,
   .scroll {
     display: block !important;
@@ -53,7 +54,7 @@
     padding-left: 0;
     padding-right: 0;
   }
-  .note-title.in-reading {
+  .col-main .note-title.in-reading {
     padding-top: 0;
   }
   .reading {

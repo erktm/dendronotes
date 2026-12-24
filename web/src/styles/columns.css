@@ -1,0 +1,378 @@
+/*
+ * The three columns of the app: what leads to the view, the view itself and
+ * where it leads (components/Shell.svelte). The lists on both sides share
+ * their look here; the lines between the columns are components/Wires.svelte.
+ */
+
+.columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.columns.has-left {
+  grid-template-columns: var(--left-width) minmax(0, 1fr);
+}
+.columns.has-right {
+  grid-template-columns: minmax(0, 1fr) var(--right-width);
+}
+.columns.has-left.has-right {
+  grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
+}
+.col {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.col-left,
+.col-right {
+  overflow: hidden;
+}
+.col-left {
+  border-right: 1px solid var(--line);
+}
+.col-right {
+  border-left: 1px solid var(--line);
+}
+/* The lines draw the walls themselves, open where they cross. */
+.columns.wired > :is(.col-left, .col-right) {
+  border-color: transparent;
+}
+.col-main {
+  overflow: auto;
+}
+
+/* A quiet label above a list, in the code face. */
+.io {
+  margin: 0;
+  padding: 14px 24px 10px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 20px;
+}
+.side {
+  height: 100%;
+  overflow: auto;
+}
+.side .io:not(:first-child) {
+  margin-top: 18px;
+}
+
+/* A row: a note, a group of tasks, a month, a place in the app. */
+.r {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 10px;
+  width: calc(100% - 28px);
+  min-height: var(--row);
+  margin: 0 14px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--corner);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--row-text);
+  line-height: 22px;
+  text-align: left;
+  cursor: pointer;
+}
+.r:hover {
+  background: var(--bg-hover);
+}
+.r:focus-visible {
+  outline-offset: -2px;
+}
+.r-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.r-note {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.r-sub {
+  width: 100%;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 12.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.r .late,
+.r.late {
+  color: var(--err);
+}
+.r.on {
+  background: var(--pick);
+  color: var(--on-pick);
+}
+.r.on .r-note {
+  color: inherit;
+}
+.r.picked {
+  font-weight: 650;
+}
+.r.missing .r-name {
+  color: var(--accent-2);
+}
+.r.missing .r-sub {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.r.pending .r-name {
+  color: var(--text-muted);
+}
+.none {
+  margin: 0;
+  padding: 4px 24px;
+  color: var(--text-faint);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* With all three columns the toolbar lies over them. */
+.wired > :is(.col-left, .col-right) {
+  padding-top: var(--toolbar-height);
+}
+.wired > .col-main.below-toolbar {
+  padding-top: var(--toolbar-height);
+}
+/* Beside a view the lists stand where its title and its links are. */
+.wired [data-wire-list] {
+  position: absolute;
+  top: 101px;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.wired [data-wire-in] {
+  width: auto;
+  max-width: calc(100% - 44px);
+}
+.wired .col-right:not(.stacked) [data-wire-out]:not([data-wire-fixed]) {
+  position: absolute;
+  left: 0;
+}
+.wired .col-right [data-wire-out] {
+  width: auto;
+  max-width: calc(100% - 56px);
+  margin-left: 44px;
+  margin-right: 12px;
+}
+.wired .col-right > .side > section > .io,
+.wired .col-right .none {
+  padding-left: 54px;
+}
+.wired .col-right .none {
+  position: absolute;
+  top: 101px;
+}
+.wired .col-right .none.within {
+  position: static;
+}
+.wired .away {
+  visibility: hidden;
+}
+
+/* Room for fingers in the line at the bottom. */
+@media (max-width: 760px), (pointer: coarse) {
+  :root {
+    --foot: 52px;
+  }
+}
+
+/* Phones: one column at a time, the others a swipe away. */
+@media (max-width: 760px) {
+  :root {
+    --row: 40px;
+    --row-text: 16px;
+  }
+  /* At its end a list keeps the swipe to itself; sideways it still turns the page. */
+  .col-main,
+  .col-main :is(.cm-scroller, .scroll),
+  .side {
+    overscroll-behavior-y: contain;
+  }
+  .columns,
+  .columns.has-left,
+  .columns.has-right,
+  .columns.has-left.has-right {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .col {
+    flex: 0 0 100%;
+    height: 100%;
+    border: 0 !important;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .r {
+    align-items: center;
+  }
+  .side {
+    padding-bottom: 80px;
+  }
+}
+
+/*
+ * Views in the middle column that are pages: a title as large as a note's,
+ * quiet tools at its right, then the content in the same measure.
+ */
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--page-measure, 640px) + 96px);
+  margin: 0 auto;
+  padding: 40px 48px 120px;
+}
+.page-head {
+  position: relative;
+  min-height: 40px;
+}
+.page-head h1 {
+  overflow: hidden;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 40px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.page-tools {
+  position: absolute;
+  top: 3px;
+  right: -8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg);
+}
+.v-btn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.v-btn:hover,
+.v-btn[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.v-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  margin-top: 8px;
+  color: var(--text-faint);
+}
+.v-filter:focus-within {
+  box-shadow: 0 1px 0 var(--accent);
+}
+.v-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.v-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* A round box to tick, for tasks outside of notes. */
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.4px solid var(--text-faint);
+  border-radius: 50%;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.tick:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.tick:checked::after {
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid var(--on-accent);
+  border-width: 0 1.6px 1.6px 0;
+  content: '';
+  transform: rotate(45deg);
+}
+.tick:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.tick:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* With all columns the titles stand below the toolbar, level with the lists. */
+.wired > .col-main :is(.page, .cm-editor .cm-content, .note-title.in-reading) {
+  padding-top: 96px;
+}
+@media (max-width: 760px) {
+  .page {
+    padding: 16px 20px 110px;
+  }
+  .page-head h1 {
+    font-size: 26px;
+  }
+  .col-main .cm-editor .cm-content {
+    padding: 16px 20px 110px;
+  }
+  .col-main .note-title.in-reading {
+    padding: 16px 20px 0;
+  }
+  .col-main .reading {
+    padding-right: 20px;
+    padding-bottom: 110px;
+    padding-left: 20px;
+  }
+  .col-main .reading-properties {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+  /* Also as a field: base.css sets the size of those. */
+  .col-main .note-title-text {
+    font-size: 28px !important;
+  }
+}

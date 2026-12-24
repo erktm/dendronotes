@@ -88,7 +88,7 @@
     <span class="badge">{t.readOnly}</span>
     <span class="by">{t.sharedWith} <Wordmark /></span>
   </header>
-  <main class="note-surface readable">
+  <main class="note-surface">
     {#if problem}
       <p class="problem">{problem}</p>
     {:else if !shared}

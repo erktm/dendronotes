@@ -32,9 +32,6 @@
 }
 .admin-scroll {
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-raised);
 }
 .admin-table {
   width: 100%;
@@ -42,18 +39,16 @@
   font-size: var(--text-sm);
 }
 .admin-table th {
-  padding: 10px 12px;
+  padding: 6px 12px 6px 0;
   border-bottom: 1px solid var(--line);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  font-size: 12.5px;
+  font-weight: 400;
   text-align: left;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 .admin-table td {
-  padding: 10px 12px;
+  padding: 9px 12px 9px 0;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -158,11 +153,8 @@
 }
 .admin-card h3 {
   margin: 0 0 var(--space-2);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 650;
 }
 .admin-card dl {
   display: grid;

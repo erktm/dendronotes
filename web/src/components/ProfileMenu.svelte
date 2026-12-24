@@ -2,6 +2,7 @@
   import Avatar from './Avatar.svelte'
   import ContextMenu, { type MenuItem } from './ContextMenu.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { PROFILE_ICONS, profilePages } from '../lib/profilePages'
   import { strings } from '../lib/strings'
 
   let button: HTMLButtonElement | undefined = $state()
@@ -10,19 +11,25 @@
   const user = $derived(app.user)
   const name = $derived(user ? user.displayName || user.username : '')
 
-  const items: MenuItem[] = [
-    { label: strings.auth.profileItem, icon: 'user', action: () => (app.profileOpen = true) },
-    { label: strings.auth.signOut, icon: 'logout', action: () => void app.logout() },
-  ]
+  const items = $derived<MenuItem[]>([
+    ...(user ? profilePages(user, app.mailEnabled) : []).map((p) => ({
+      label: strings.profile.pages[p],
+      icon: PROFILE_ICONS[p],
+      action: () => {
+        app.profilePage = p
+      },
+    })),
+    { label: strings.auth.signOut, icon: 'logout', separator: true, action: () => void app.logout() },
+  ])
 
   function toggle() {
     if (at || !button) {
       at = null
       return
     }
-    // Below the button, right-aligned (the menu keeps itself in the window).
+    // At the button (the menu keeps itself in the window).
     const r = button.getBoundingClientRect()
-    at = { x: r.right, y: r.bottom + 6 }
+    at = { x: r.left, y: r.bottom + 6 }
   }
 
   function close() {
@@ -66,7 +73,6 @@
     place-items: center;
     width: 34px;
     height: 34px;
-    margin-left: 4px;
     padding: 0;
     border: 0;
     border-radius: 50%;

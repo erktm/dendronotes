@@ -15,8 +15,10 @@
   import { app } from '../lib/state/app.svelte'
   import { live } from '../lib/state/live.svelte'
   import { settings } from '../lib/state/settings.svelte'
+  import { graphView, topFolder } from '../lib/state/graphView.svelte'
+  import Options from './Options.svelte'
+  import type { MenuItem } from './ContextMenu.svelte'
   import * as api from '../lib/api/soma'
-  import type { GraphData } from '../lib/api/soma'
   import { counts, nodeRadius, selectGraph, type ViewEdge, type ViewNode } from '../lib/graph'
   import { drawingTitle, isDrawingPath } from '../lib/drawing/paths'
   import { displayName } from '../lib/paths'
@@ -29,7 +31,11 @@
   let { center }: { center: string | null } = $props()
 
   let canvas: HTMLCanvasElement | undefined = $state()
-  let data = $state.raw<GraphData | null>(null)
+  /** Shared with the lists on both sides (GraphFolders, GraphNote). */
+  const data = $derived(graphView.data)
+  graphView.data = null
+  graphView.folder = null
+  graphView.picked = untrack(() => center)
   let loaded = $state(false)
 
   // Load the graph, and again whenever the soma changes.
@@ -39,7 +45,7 @@
     const timer = setTimeout(
       async () => {
         try {
-          data = await api.graph(ctrl.signal)
+          graphView.data = await api.graph(ctrl.signal)
         } catch {
           // Shown as empty; the next change event tries again.
         }
@@ -139,7 +145,8 @@
 
   interface Palette {
     accent: string
-    accentStrong: string
+    /** Notes away from the chosen one. */
+    pale: string
     /** Notes that do not exist yet (unresolved synapses). */
     accent2: string
     line: string
@@ -156,7 +163,7 @@
     const v = (name: string) => cs.getPropertyValue(name).trim()
     return {
       accent: v('--accent'),
-      accentStrong: v('--accent-strong'),
+      pale: v('--line-strong'),
       accent2: v('--accent-2'),
       line: v('--line-strong'),
       text: v('--text'),
@@ -200,9 +207,13 @@
     ctx.translate(view.x, view.y)
     ctx.scale(view.k, view.k)
 
-    const focus = hover
+    const picked = graphView.picked
+    const focus = hover ?? (picked && byId.has(picked) ? picked : null)
+    const folder = graphView.folder
     const near = focus ? neighbors.get(focus) : undefined
-    const lit = (id: string) => !focus || id === focus || !!near?.has(id)
+    // A chosen folder comes first, then the chosen note and what it touches.
+    const lit = (id: string) =>
+      folder !== null && !hover ? !id.startsWith('?') && topFolder(id) === folder : !focus || id === focus || !!near?.has(id)
     const px = 1 / view.k
 
     // Synapses
@@ -211,14 +222,18 @@
       const t = e.target as Node
       if (s.x === undefined || t.x === undefined) continue
       const on = focus !== null && (s.id === focus || t.id === focus)
-      ctx.globalAlpha = focus && !on ? 0.15 : on ? 1 : 0.85
-      ctx.strokeStyle = on ? p.accent : p.line
-      ctx.lineWidth = (on ? 1.6 : 1) * px
+      const quiet = folder !== null && !hover && !(lit(s.id) && lit(t.id))
+      ctx.globalAlpha = quiet ? 0.3 : 1
+      ctx.strokeStyle = on ? (t.missing ? p.accent2 : p.accent) : p.line
+      ctx.lineWidth = (on ? 1.5 : 1) * px
       // Unresolved synapses dashed, drawings embedded dotted.
       ctx.setLineDash(t.missing ? [3 * px, 3 * px] : e.embed ? [1.5 * px, 3 * px] : [])
       ctx.beginPath()
       ctx.moveTo(s.x, s.y!)
-      ctx.lineTo(t.x, t.y!)
+      // Bent a little, as axons grow.
+      const dx = t.x - s.x
+      const dy = t.y! - s.y!
+      ctx.quadraticCurveTo(s.x + dx / 2 - dy * 0.12, s.y! + dy / 2 + dx * 0.12, t.x, t.y!)
       ctx.stroke()
     }
     ctx.setLineDash([])
@@ -227,7 +242,7 @@
     for (const n of nodes) {
       if (n.x === undefined) continue
       const r = nodeRadius(n.degree)
-      ctx.globalAlpha = lit(n.id) ? 1 : 0.22
+      ctx.globalAlpha = 1
       ctx.beginPath()
       // Drawings are small rounded squares, notes circles.
       if (n.drawing) ctx.roundRect(n.x - r * 0.9, n.y! - r * 0.9, r * 1.8, r * 1.8, r * 0.35)
@@ -241,15 +256,9 @@
         ctx.stroke()
         ctx.setLineDash([])
       } else {
-        ctx.fillStyle = n.id === center || n.id === focus ? p.accentStrong : p.accent
+        // The chosen cell in the signal color, what it touches in ink, the rest pale.
+        ctx.fillStyle = n.id === picked || n.id === hover ? p.accent : lit(n.id) ? p.text : p.pale
         ctx.fill()
-      }
-      if (n.id === center) {
-        ctx.beginPath()
-        ctx.arc(n.x, n.y!, r + 3.5 * px + 2, 0, Math.PI * 2)
-        ctx.strokeStyle = p.accent
-        ctx.lineWidth = 1.5 * px
-        ctx.stroke()
       }
     }
 
@@ -263,8 +272,8 @@
       if (n.x === undefined) continue
       const show = all || n.id === focus || n.id === center || !!near?.has(n.id)
       if (!show) continue
-      ctx.globalAlpha = lit(n.id) ? 1 : 0.25
-      ctx.fillStyle = n.id === focus || n.id === center ? p.text : n.missing ? p.faint : p.muted
+      ctx.fillStyle = n.missing ? p.accent2 : lit(n.id) ? p.text : p.faint
+      ctx.font = `${n.id === picked ? 600 : 400} ${12 * px}px ${p.font}`
       ctx.fillText(n.label, n.x, n.y! + nodeRadius(n.degree) + 4 * px)
     }
     ctx.globalAlpha = 1
@@ -372,7 +381,10 @@
       d.node.fx = null
       d.node.fy = null
       sim?.alphaTarget(0)
-      if (!d.moved) open(d.node)
+      if (!d.moved) pick(d.node)
+    } else if (!d.moved) {
+      graphView.picked = null
+      draw()
     }
   }
 
@@ -381,6 +393,41 @@
     const r = canvas!.getBoundingClientRect()
     zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
   }
+
+  /** A click chooses a note (its connections stand on the right), another one opens it. */
+  function pick(n: ViewNode) {
+    if (graphView.picked === n.id) {
+      open(n)
+      return
+    }
+    graphView.picked = n.id
+    draw()
+  }
+
+  // Chosen in one of the lists beside the graph.
+  $effect(() => {
+    void graphView.picked
+    void graphView.folder
+    untrack(draw)
+  })
+
+  const options = (): MenuItem[] => [
+    { label: strings.graph.global, icon: 'check', checked: !local, action: () => (settings.graphMode = 'global') },
+    ...(center
+      ? [1, 2, 3].map((d): MenuItem => ({
+          label: strings.graph.localSteps(centerName, d),
+          icon: 'check',
+          checked: local && settings.graphDepth === d,
+          action: () => {
+            settings.graphMode = 'local'
+            settings.graphDepth = d
+          },
+        }))
+      : []),
+    { label: strings.graph.missing, icon: 'check', separator: true, checked: settings.graphMissing, action: () => (settings.graphMissing = !settings.graphMissing) },
+    ...(local ? [] : [{ label: strings.graph.orphans, icon: 'check' as const, checked: settings.graphOrphans, action: () => (settings.graphOrphans = !settings.graphOrphans) }]),
+    { label: strings.graph.drawings, icon: 'check', checked: settings.graphDrawings, action: () => (settings.graphDrawings = !settings.graphDrawings) },
+  ]
 
   function open(n: ViewNode) {
     if (!n.missing) {
@@ -430,46 +477,17 @@
     }}
   ></canvas>
 
-  <div class="controls">
-    <div class="segmented" role="group" aria-label={strings.graph.mode}>
-      <button type="button" aria-pressed={!local} onclick={() => (settings.graphMode = 'global')}>{strings.graph.global}</button>
-      <button
-        type="button"
-        aria-pressed={local}
-        disabled={center === null}
-        title={center === null ? strings.graph.noCenter : undefined}
-        onclick={() => (settings.graphMode = 'local')}
-      >
-        {center ? strings.graph.localOf(centerName) : strings.graph.local}
-      </button>
-    </div>
-    {#if local}
-      <div class="segmented" role="group" aria-label={strings.graph.depth}>
-        {#each [1, 2, 3] as d (d)}
-          <button type="button" aria-pressed={settings.graphDepth === d} aria-label="{strings.graph.depth} {d}" onclick={() => (settings.graphDepth = d)}>
-            {d}
-          </button>
-        {/each}
-      </div>
-    {/if}
-    <label class="check"><input type="checkbox" bind:checked={settings.graphMissing} /> {strings.graph.missing}</label>
-    {#if !local}
-      <label class="check"><input type="checkbox" bind:checked={settings.graphOrphans} /> {strings.graph.orphans}</label>
-    {/if}
-    <label class="check"><input type="checkbox" bind:checked={settings.graphDrawings} /> {strings.graph.drawings}</label>
-  </div>
-
-  <div class="zoom">
-    <button type="button" aria-label={strings.graph.zoomIn} title={strings.graph.zoomIn} onclick={() => zoomBy(1.3)}><Icon name="plus" size={16} /></button>
-    <button type="button" aria-label={strings.graph.zoomOut} title={strings.graph.zoomOut} onclick={() => zoomBy(1 / 1.3)}><Icon name="minus" size={16} /></button>
-    <button type="button" aria-label={strings.graph.fit} title={strings.graph.fit} onclick={fit}><Icon name="fit" size={16} /></button>
+  <div class="tools">
+    <button type="button" class="v-btn" aria-label={strings.graph.zoomOut} title={strings.graph.zoomOut} onclick={() => zoomBy(1 / 1.3)}><Icon name="minus" size={16} /></button>
+    <button type="button" class="v-btn" aria-label={strings.graph.zoomIn} title={strings.graph.zoomIn} onclick={() => zoomBy(1.3)}><Icon name="plus" size={16} /></button>
+    <button type="button" class="v-btn" aria-label={strings.graph.fit} title={strings.graph.fit} onclick={fit}><Icon name="fit" size={16} /></button>
+    <Options label={strings.graph.options} items={options} />
   </div>
 
   <p class="foot">
     {#if selection}
       <span>{strings.graph.count(shown!.notes, shown!.synapses, shown!.drawings)}</span>
     {/if}
-    <span class="hint">{strings.graph.hint}</span>
   </p>
 
   {#if !data && !loaded}
@@ -496,128 +514,27 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg);
   }
   canvas {
-    position: relative; /* above the backdrop hint */
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
     cursor: grab;
     touch-action: none;
   }
-  .controls {
+  .tools {
     position: absolute;
-    top: 12px;
-    left: 12px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    max-width: calc(100% - 140px);
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
-    font-size: var(--text-sm);
-  }
-  .segmented {
-    display: inline-flex;
-    min-width: 0;
-    max-width: 100%;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg-sunken);
-  }
-  .segmented button {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 220px;
-    height: 26px;
-    padding: 0 10px;
-    overflow: hidden;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 550;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    cursor: pointer;
-  }
-  .segmented button[aria-pressed='true'] {
-    background: var(--bg-raised);
-    color: var(--text);
-    box-shadow: var(--shadow);
-  }
-  .segmented button:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-  .check {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 4px;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-  .check input {
-    accent-color: var(--accent);
-  }
-  .zoom {
-    position: absolute;
-    top: 12px;
     right: 12px;
+    bottom: 10px;
     display: flex;
-    flex-direction: column;
     gap: 2px;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
-  }
-  .zoom button {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-  .zoom button:hover {
-    background: var(--bg-hover);
-    color: var(--text);
-  }
-  /* Phones: the panel leaves room for the zoom buttons and wraps. */
-  @media (max-width: 760px) {
-    .controls {
-      top: 8px;
-      left: 8px;
-      max-width: calc(100% - 68px);
-      font-size: var(--text-xs);
-    }
-    .zoom {
-      top: 8px;
-      right: 8px;
-    }
   }
   .foot {
     position: absolute;
-    right: 16px;
-    bottom: 10px;
-    left: 16px;
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
+    right: 170px;
+    bottom: 18px;
+    left: 24px;
     color: var(--text-faint);
     font-size: var(--text-xs);
     pointer-events: none;
@@ -685,7 +602,11 @@
     outline: 2px solid var(--focus);
   }
   @media (max-width: 760px) {
-    .hint {
+    .tools {
+      right: 8px;
+      bottom: 70px;
+    }
+    .foot {
       display: none;
     }
   }

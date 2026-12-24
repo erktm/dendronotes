@@ -30,6 +30,12 @@ export interface NoteHost {
   keep(path: string, content: string, readOnly: boolean): void
   /** The text kept on this device, or null. */
   kept(path: string): Promise<KeptCopy | null>
+  /** The open soma: a note is only created and joined while it is the same. */
+  readonly somaId: string
+  /** The text a missing note may be begun with (a daily note), or null. */
+  draft(path: string): Promise<string | null>
+  /** Creates the note of a draft; false when someone else did already. */
+  create(path: string, content: string): Promise<boolean>
 }
 
 /** How long typing collects before it is sent. */
@@ -51,6 +57,8 @@ const fromWire = (u: WireUpdate) => ({ clientID: u.clientID, changes: ChangeSet.
  */
 export class NoteSession {
   path = $state('')
+  /** The front matter is shown as YAML instead of the form, while the note is open. */
+  propertiesText = $state(false)
   status = $state<NoteStatus>('loading')
   /** The text as the editor shows it (reading view, outline, word count). */
   content = $state('')
@@ -72,6 +80,8 @@ export class NoteSession {
   autofocus = $state(false)
   /** Shown from the copy kept on this device (offline), since when it was kept. */
   offlineCopy = $state.raw<Date | null>(null)
+  /** Nothing is written yet: the first change creates the note. */
+  draft = $state(false)
 
   /** Document instance on the server; events of other instances are ignored. */
   doc = ''
@@ -87,6 +97,10 @@ export class NoteSession {
   private stream = ''
   private peerId = ''
   private view: EditorView | null = null
+  /** The open editor, for measuring where things are in it. */
+  editor = $state.raw<EditorView | null>(null)
+  /** The note chosen in the list that opens while typing "[[", and where. */
+  suggestion = $state.raw<{ path: string; pos: number } | null>(null)
   /** The text at the synced version: the base for bringing back local changes. */
   private base: Text = Text.empty
   private pushTimer: ReturnType<typeof setTimeout> | undefined
@@ -94,6 +108,7 @@ export class NoteSession {
   private pushing: Promise<void> | null = null
   private pulling: Promise<void> | null = null
   private rejoining: Promise<void> | null = null
+  private beginning: Promise<boolean> | null = null
   private wantSave = false
   /** A push was accepted up to this version; its confirmation is on the way. */
   private awaiting = 0
@@ -154,7 +169,7 @@ export class NoteSession {
     } catch (err) {
       if (this.closed) return
       if (err instanceof ApiError && err.status === 0) await this.showKept()
-      else if (err instanceof ApiError && err.status === 404) this.status = 'missing'
+      else if (err instanceof ApiError && err.status === 404) await this.showMissing()
       else if (err instanceof ApiError && err.code === 'not_a_note') this.status = 'unsupported'
       else if (err instanceof ApiError && err.code === 'too_large') this.status = 'too-large'
       else this.status = 'error'
@@ -183,6 +198,75 @@ export class NoteSession {
     this.status = 'ready'
   }
 
+  /** There is no such note; a daily note opens as an empty page to begin it on. */
+  private async showMissing(): Promise<void> {
+    // One that was open and is gone stays gone.
+    const text = this.doc ? null : await this.host.draft(this.path)
+    if (this.closed) return
+    if (text === null) {
+      this.status = 'missing'
+      return
+    }
+    this.base = Text.of(text.replace(/^\ufeff/, '').split(/\r\n?|\n/))
+    this.content = this.base.toString()
+    this.startVersion = 0
+    this.synced = 0
+    this.savedVersion = 0
+    this.pending = 0
+    this.fileReadOnly = false
+    this.peers = []
+    this.draft = true
+    this.status = 'ready'
+  }
+
+  /**
+   * Creates the note of a draft and joins it. The editor simply goes on: the
+   * file starts with the text the draft started with, and what was typed since
+   * is sent like any change. With whole (the note is being left), the file gets
+   * everything at once. Without create, someone else has made the note.
+   */
+  begin({ whole = false, create = true } = {}): Promise<boolean> {
+    this.beginning ??= (async () => {
+      const soma = this.host.somaId
+      const text = whole ? this.content : this.base.toString()
+      try {
+        if (create && !(await this.host.create(this.path, text))) whole = false
+        const base = whole ? text : this.base.toString()
+        const stream = await this.host.stream()
+        if (this.closed || this.host.somaId !== soma) return false
+        let j = await collab.join(this.path, stream)
+        const view = this.view
+        if (view && j.version === 0 && j.text === this.base.toString()) {
+          this.accept(j, stream)
+          this.content = view.state.doc.toString()
+          this.pending = sendableUpdates(view.state).length
+        } else {
+          // It holds something else already: what was typed here is merged in.
+          const mine = this.content
+          if (mine !== base) j = await collab.join(this.path, stream, { doc: '', base, mine })
+          if (view) this.detach(view)
+          this.accept(j, stream)
+          this.generation++
+          if (j.conflict) this.host.toast(strings.collab.conflict, 'info')
+        }
+        this.draft = false
+        return true
+      } catch (err) {
+        if (!create || this.closed) return false
+        // The text stays in the editor, and it is tried again.
+        const busy = err instanceof ApiError && (err.status === 0 || err.status === 503 || err.status === 429)
+        this.offline = err instanceof ApiError && err.status === 0
+        this.failed = !busy
+        if (busy) this.schedulePush(2000)
+        else this.host.toast(strings.toasts.saveFailed(errorMessage(err)))
+        return false
+      } finally {
+        this.beginning = null
+      }
+    })()
+    return this.beginning
+  }
+
   private accept(j: collab.Joined, stream: string): void {
     this.awaiting = 0
     this.stream = stream
@@ -205,6 +289,7 @@ export class NoteSession {
   /** The editor for this note is ready (or was created again). */
   attach(view: EditorView): void {
     this.view = view
+    this.editor = view
     // Updates that arrived before the editor existed were skipped.
     void this.pull()
   }
@@ -234,6 +319,8 @@ export class NoteSession {
     this.lastScroll = view.scrollDOM.scrollTop
     this.lastFocused = view.hasFocus
     this.view = null
+    this.editor = null
+    this.suggestion = null
   }
 
   /** The document in the editor changed (typing, or updates received). */
@@ -250,7 +337,7 @@ export class NoteSession {
     clearTimeout(this.presenceTimer)
     this.presenceTimer = setTimeout(() => {
       const v = this.view
-      if (!v || this.closed || this.status !== 'ready' || this.offlineCopy) return
+      if (!v || this.closed || this.status !== 'ready' || this.offlineCopy || this.draft) return
       const { anchor, head } = v.state.selection.main
       collab.presence(this.path, this.stream, this.doc, v.hasFocus ? { anchor, head } : null).catch(() => {})
     }, PRESENCE_DELAY)
@@ -288,6 +375,7 @@ export class NoteSession {
   /** Sends local changes now; with save, the server writes the file at once (⌘S). */
   async push(save = false): Promise<void> {
     clearTimeout(this.pushTimer)
+    if (this.draft && (this.pending === 0 || !(await this.begin()))) return
     if (save) this.wantSave = true
     if (this.pushing) await this.pushing
     const view = this.view
@@ -348,6 +436,10 @@ export class NoteSession {
 
   /** Sends pending changes (before switching notes or moving files). */
   async flush(): Promise<void> {
+    if (this.draft && !this.beginning) {
+      if (this.pending > 0) await this.begin({ whole: true })
+      return
+    }
     if (this.pending > 0 || this.pushing) await this.push()
   }
 
@@ -383,7 +475,7 @@ export class NoteSession {
     this.pulling ??= (async () => {
       try {
         const view = this.view
-        if (!view || this.closed || this.status !== 'ready' || this.offlineCopy) return
+        if (!view || this.closed || this.status !== 'ready' || this.offlineCopy || this.draft) return
         const from = getSyncedVersion(view.state)
         const r = await collab.pull(this.path, this.doc, from)
         if (this.view !== view || getSyncedVersion(view.state) !== from) return
@@ -405,7 +497,7 @@ export class NoteSession {
   rejoin(): Promise<void> {
     this.rejoining ??= (async () => {
       try {
-        if (this.closed || this.status !== 'ready' || this.offlineCopy) return
+        if (this.closed || this.status !== 'ready' || this.offlineCopy || this.draft) return
         const stream = await this.host.stream()
         const view = this.view
         const mine = view ? view.state.doc.toString() : this.content
@@ -485,14 +577,19 @@ export class NoteSession {
     if (this.stream && this.doc) void collab.leave(this.path, this.stream).catch(() => {})
   }
 
-  /** The note changed on disk (event stream): only matters if it was missing. */
+  /** The note changed on disk (event stream): only matters if it was missing or not begun. */
   async changedOnDisk(): Promise<void> {
+    if (this.draft && !this.closed) await this.begin({ create: false })
     if (this.status === 'missing' && !this.closed) await this.load()
   }
 
   /** After reconnecting: join again with the new stream. */
   async revalidate(): Promise<void> {
     if (this.closed) return
+    if (this.draft) {
+      if (this.pending > 0) this.schedulePush(0)
+      return
+    }
     if (this.status === 'missing' || this.status === 'error' || this.status === 'offline' || this.offlineCopy) await this.load()
     else if (this.status === 'ready') await this.rejoin()
   }

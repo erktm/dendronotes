@@ -17,6 +17,7 @@ const server = vi.hoisted(() => ({
   listeners: new Map<string, (e: CollabEvent) => void>(),
   dropEvery: 0,
   sent: 0,
+  missing: false,
 }))
 
 vi.mock('../api/collab', async () => {
@@ -26,6 +27,8 @@ vi.mock('../api/collab', async () => {
   const queues = new Map<string, Promise<void>>()
   return {
     join: async (_path: string, stream: string, recover?: { doc: string; base: string; mine: string }) => {
+      await wait()
+      if (server.missing) throw new Err(404, 'not_found')
       if (recover && recover.doc !== server.doc) {
         server.recovered = recover
         server.text = recover.mine // nobody else changed it meanwhile
@@ -100,6 +103,9 @@ function host(stream: string, canEdit = true, extra: Partial<NoteHost> = {}): No
     whenOffline: () => new Promise<void>(() => {}),
     keep: () => {},
     kept: async () => null,
+    somaId: 'soma',
+    draft: async () => null,
+    create: async () => true,
     ...extra,
   }
 }
@@ -213,5 +219,89 @@ describe('NoteSession (editing together)', () => {
     const s = new NoteSession('Other.md', host('n', true, { whenOffline: () => Promise.resolve(), stream: () => new Promise(() => {}) }))
     await s.load()
     expect(s.status).toBe('offline')
+  })
+  describe('a daily note nobody has written yet', () => {
+    const files: string[] = []
+    const type = (view: FakeView, text: string) => view.dispatch({ changes: { from: view.state.doc.length, insert: text }, userEvent: 'input' })
+    async function draft(create: (content: string) => boolean, start = '# Today\n') {
+      files.length = 0
+      Object.assign(server, { doc: 'd1', text: '', version: 0, updates: [], dropEvery: 0, sent: 0, recovered: null, missing: true })
+      const s = new NoteSession(
+        'Journal/2026-12-24.md',
+        host('d', true, {
+          draft: async () => start,
+          create: async (_p, content) => {
+            await new Promise((r) => setTimeout(r, 20))
+            server.missing = false
+            const made = create(content)
+            if (made) {
+              files.push(content)
+              server.text = content
+            }
+            return made
+          },
+        }),
+      )
+      await s.load()
+      const view = new FakeView(s.content, s.startVersion, s.clientID)
+      const v = view as unknown as EditorView
+      view.onChange = () => s.changed(v)
+      s.attach(v)
+      server.listeners.set('d', (e) => s.receive(e))
+      return { s, view, v }
+    }
+
+    it('opens as a page and creates nothing by being looked at', async () => {
+      const { s } = await draft(() => true)
+      expect([s.status, s.draft, s.content]).toEqual(['ready', true, '# Today\n'])
+      await s.push(true)
+      await s.flush()
+      await s.revalidate()
+      expect(files).toEqual([])
+      expect(s.draft).toBe(true)
+    })
+
+    it('is created with the first change, and typing goes on in the same editor', async () => {
+      const { s, view } = await draft(() => true)
+      for (const c of 'Watered the beds') {
+        type(view, c)
+        await new Promise((r) => setTimeout(r, 6))
+      }
+      await settle(() => !s.draft && s.pending === 0 && s.synced === server.version)
+      expect(files).toEqual(['# Today\n'])
+      expect(server.text).toBe('# Today\nWatered the beds')
+      expect(view.state.doc.toString()).toBe(server.text)
+      expect(s.generation).toBe(0)
+    })
+
+    it('keeps what was typed when the note is left at once', async () => {
+      const { s, view, v } = await draft(() => true)
+      type(view, 'Bees')
+      const left = s.flush()
+      s.detach(v)
+      await left
+      s.close()
+      expect(files).toEqual(['# Today\nBees'])
+      expect(server.text).toBe('# Today\nBees')
+    })
+
+    it('merges into a note someone else made meanwhile', async () => {
+      const { s, view } = await draft(() => {
+        server.text = 'theirs'
+        return false
+      })
+      type(view, 'mine')
+      await settle(() => !s.draft)
+      expect(server.recovered).toEqual({ doc: '', base: '# Today\n', mine: '# Today\nmine' })
+      expect(s.generation).toBe(1)
+    })
+
+    it('stays missing when it may not be begun', async () => {
+      server.missing = true
+      const s = new NoteSession('Gone.md', host('g'))
+      await s.load()
+      expect([s.status, s.draft]).toEqual(['missing', false])
+      server.missing = false
+    })
   })
 })

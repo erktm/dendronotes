@@ -88,10 +88,10 @@ export function selectGraph(data: GraphData, opts: GraphOptions, center: string 
   return { nodes, edges }
 }
 
-/** What a selection shows, for its caption: notes, drawings and synapses. */
+/** What a selection shows, for its caption: notes (that exist), drawings and synapses. */
 export function counts(s: Selection): { notes: number; drawings: number; synapses: number } {
   const drawings = s.nodes.filter((n) => n.drawing).length
-  return { notes: s.nodes.length - drawings, drawings, synapses: s.edges.filter((e) => !e.embed).length }
+  return { notes: s.nodes.filter((n) => !n.drawing && !n.missing).length, drawings, synapses: s.edges.filter((e) => !e.embed).length }
 }
 
 /** Radius of a node: grows slowly with its number of synapses. */

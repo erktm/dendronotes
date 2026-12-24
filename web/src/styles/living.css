@@ -1,0 +1,65 @@
+/*
+ * What moves apart from the canvas behind the app (components/Living.svelte):
+ * impulses keep running along the lines between the columns, one line after
+ * the other. A line rests most of the time.
+ */
+svg path.impulse {
+  stroke: var(--accent-2);
+  stroke-width: calc(var(--wire) + 1px);
+  stroke-linecap: round;
+  stroke-dasharray: 9 200;
+  stroke-dashoffset: 11;
+  opacity: 0.8;
+  animation: impulse var(--every, 7s) var(--after, 2s) ease-in-out infinite;
+}
+@keyframes impulse {
+  from {
+    stroke-dashoffset: 11;
+  }
+  26%,
+  to {
+    stroke-dashoffset: -101;
+  }
+}
+
+/*
+ * The columns only hint at what grows behind them, the one with the text
+ * least, so it stays calm to read; its colors keep every text readable even
+ * without that. Around the mouse it shows a little more.
+ */
+.col-left,
+.col-right {
+  background: color-mix(in srgb, var(--bg-side) 38%, transparent);
+}
+.col-main {
+  background: radial-gradient(
+    circle 340px at var(--mx) var(--my),
+    color-mix(in srgb, var(--bg) var(--veil), transparent),
+    color-mix(in srgb, var(--bg) 78%, transparent)
+  );
+  transition:
+    --veil 1.2s ease-out,
+    --mx 0.7s ease-out,
+    --my 0.7s ease-out;
+}
+@media (hover: hover) {
+  .col-main:hover {
+    --veil: 60%;
+  }
+}
+/* Not inherited: moving the mouse restyles the column, not all the text in it. */
+@property --mx {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --my {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --veil {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 78%;
+}

@@ -56,6 +56,13 @@ export interface ServerInfo {
   mail: MailStatus
 }
 
+/** What the admins set for everyone on the server. */
+export interface ServerSettings {
+  tutorials: boolean
+}
+
+export const setServerSettings = (s: Partial<ServerSettings>) => request<ServerSettings>('PUT', '/api/admin/settings', { body: s })
+
 export interface MailStatus {
   enabled: boolean
   host?: string
@@ -224,6 +231,37 @@ export const banners = () => request<{ banners: Banner[] }>('GET', '/api/admin/b
 export const createBanner = (b: BannerInput) => request<Banner>('POST', '/api/admin/banners', { body: b })
 export const updateBanner = (id: number, b: BannerInput) => request<Banner>('PATCH', `/api/admin/banners/${id}`, { body: b })
 export const deleteBanner = (id: number) => request<{ id: number }>('DELETE', `/api/admin/banners/${id}`)
+
+/** Who a broadcast goes to: everyone, or groups and people together. */
+export interface BroadcastAudience {
+  everyone: boolean
+  groups: number[]
+  users: number[]
+}
+/** How many people it reaches, and who has no e-mail address. */
+export interface BroadcastReach {
+  recipients: number
+  withoutAddress: string[]
+}
+export interface Broadcast {
+  id: number
+  subject: string
+  message: string
+  /** Names of groups and people when it was sent. */
+  to: { everyone: boolean; groups: string[]; people: string[] }
+  recipients: number
+  /** Still in the outbox. */
+  waiting: number
+  /** Given up. */
+  failed: number
+  createdBy?: { id: number; username: string; displayName: string }
+  createdAt: string
+}
+
+export const broadcasts = () => request<{ broadcasts: Broadcast[] }>('GET', '/api/admin/broadcasts').then((r) => r.broadcasts)
+export const broadcastReach = (to: BroadcastAudience) => request<BroadcastReach>('POST', '/api/admin/broadcasts/recipients', { body: to })
+export const sendBroadcast = (b: { subject: string; message: string; to: BroadcastAudience }) =>
+  request<Broadcast>('POST', '/api/admin/broadcasts', { body: b })
 
 /** Sends a test e-mail to the admin's own address at once. */
 export const testMail = () => request<{ ok: boolean }>('POST', '/api/admin/mail/test')

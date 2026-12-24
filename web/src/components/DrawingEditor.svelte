@@ -9,7 +9,7 @@
 
 <script lang="ts">
   // The drawing editor: a canvas of SVG built from the scene (lib/drawing),
-  // tools on the left, properties on the right. Pointer events work for
+  // tools in a capsule at the bottom, properties on the right. Pointer events work for
   // mouse, pen and touch; two fingers move and zoom the canvas.
   import { onDestroy, onMount, tick } from 'svelte'
   import Icon, { type IconName } from './Icon.svelte'
@@ -101,15 +101,10 @@
     path,
     readonly,
     ondone,
-    doneLabel = strings.drawing.done,
-    onedit,
   }: {
     path: string
     readonly: boolean
     ondone: () => void
-    doneLabel?: string
-    /** Offered while only viewing: switch to editing. */
-    onedit?: () => void
   } = $props()
 
   type Tool = 'select' | 'hand' | ShapeType | 'line' | 'arrow' | 'pen' | 'text' | 'frame'
@@ -463,6 +458,8 @@
   }
 
   /** Shows the whole drawing (not larger than maxZoom). */
+  let toolbar: HTMLElement | undefined = $state()
+
   function fitView(maxZoom = 2) {
     if (!stage) return
     const r = stageRect()
@@ -472,9 +469,11 @@
       pan = { x: 40, y: 40 }
       return
     }
-    const z = Math.min(maxZoom, Math.max(0.1, Math.min((r.width - 80) / Math.max(b.w, 1), (r.height - 80) / Math.max(b.h, 1))))
+    // The tools float over the bottom of the canvas; the drawing stays above them.
+    const height = r.height - (toolbar ? Math.max(0, r.bottom - toolbar.getBoundingClientRect().top) : 0)
+    const z = Math.min(maxZoom, Math.max(0.1, Math.min((r.width - 80) / Math.max(b.w, 1), (height - 80) / Math.max(b.h, 1))))
     zoom = z
-    pan = { x: r.width / 2 - (b.x + b.w / 2) * z, y: r.height / 2 - (b.y + b.h / 2) * z }
+    pan = { x: r.width / 2 - (b.x + b.w / 2) * z, y: height / 2 - (b.y + b.h / 2) * z }
   }
 
   onMount(() => {
@@ -1526,20 +1525,14 @@
           {/if}
         </div>
       {/if}
-      {#if onedit}
-        <button type="button" class="button" onclick={onedit}>
-          <Icon name="pencil" size={16} />
-          {s.edit}
-        </button>
-      {/if}
       <button type="button" class="button primary" onclick={done}>
         <Icon name={readonly ? 'close' : 'check'} size={16} />
-        {doneLabel}
+        {s.done}
       </button>
     </header>
 
     <div class="workspace">
-      <div class="toolbar" role="toolbar" aria-label={s.tools} aria-orientation="vertical">
+      <div class="toolbar" role="toolbar" aria-label={s.tools} bind:this={toolbar}>
         {#each tools as t (t.id)}
           {#if mayEdit || t.id === 'select' || t.id === 'hand'}
             <button
@@ -1764,29 +1757,43 @@
 {/if}
 
 <style>
+  /* The canvas with its header, and the properties as the right column. */
   .drawing-editor {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     height: 100%;
     min-height: 0;
   }
+  .workspace {
+    display: contents;
+  }
+  .workspace > :global(aside) {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
   header {
+    position: relative;
+    z-index: 3;
+    container: canvas / inline-size;
     display: flex;
-    flex: none;
+    grid-row: 1;
+    grid-column: 1;
     align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-4);
-    border-bottom: 1px solid var(--line);
+    gap: 2px;
+    height: var(--toolbar-height);
+    padding: 0 var(--space-3) 0 var(--space-6);
   }
   h1 {
     overflow: hidden;
     font-size: var(--text-md);
-    font-weight: 600;
+    font-weight: 650;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .save {
     flex: none;
+    margin-left: var(--space-3);
     color: var(--text-faint);
     font-size: var(--text-xs);
   }
@@ -1800,22 +1807,24 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: var(--space-1);
-    height: 30px;
+    gap: 6px;
+    height: 32px;
     padding: 0 var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
     font-size: var(--text-sm);
-    font-weight: 550;
+    cursor: pointer;
   }
   .button:hover {
     background: var(--bg-hover);
   }
   .button.primary {
-    border-color: var(--accent);
+    margin-left: 6px;
     background: var(--accent);
     color: var(--on-accent);
+    font-weight: 550;
   }
   .button.primary:hover {
     background: var(--accent-strong);
@@ -1867,20 +1876,25 @@
     color: var(--text);
     white-space: nowrap;
   }
-  .workspace {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
+  /* The tools float over the canvas in one capsule. */
   .toolbar {
+    z-index: 2;
     display: flex;
-    flex: none;
-    flex-direction: column;
+    grid-row: 2;
+    grid-column: 1;
+    align-self: end;
+    justify-self: center;
     gap: 2px;
-    padding: var(--space-2);
+    max-width: calc(100% - 24px);
+    margin-bottom: 16px;
+    padding: 4px 8px;
     overflow: auto;
-    border-right: 1px solid var(--line);
-    background: var(--bg-raised);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg-raised) 82%, transparent);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(18px) saturate(1.6);
+    scrollbar-width: none;
   }
   .tool {
     display: grid;
@@ -1891,7 +1905,7 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: var(--radius-sm);
+    border-radius: 50%;
     color: var(--text-muted);
   }
   .tool:hover:not(:disabled) {
@@ -1924,20 +1938,20 @@
   .more-shapes {
     display: flex;
     flex: none;
-    flex-direction: column;
     gap: 2px;
-    border-radius: var(--radius-sm);
+    border-radius: 999px;
     background: var(--bg-hover);
   }
   .sep {
     flex: none;
-    height: 1px;
+    width: 1px;
     margin: var(--space-1) var(--space-1);
     background: var(--line);
   }
   .stage {
     position: relative;
-    flex: 1;
+    grid-row: 2;
+    grid-column: 1;
     min-width: 0;
     overflow: hidden;
     background: var(--bg);
@@ -2109,15 +2123,10 @@
   }
   .zoom {
     position: absolute;
+    top: 0;
     right: var(--space-3);
-    bottom: var(--space-3);
     display: flex;
     align-items: center;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
   }
   .zoom button {
     display: grid;
@@ -2139,26 +2148,35 @@
     min-width: 52px;
     font-variant-numeric: tabular-nums;
   }
+  /* With all columns the app's search button lies over the right one. */
+  :global(.wired) .workspace > :global(aside) {
+    width: var(--right-width);
+    padding: var(--toolbar-height) 24px 24px;
+  }
+  :global(.wired) .drawing-editor:not(:has(aside)) header {
+    padding-right: 64px;
+  }
   @media (max-width: 760px) {
-    header {
-      padding: var(--space-2) var(--space-3);
+    .drawing-editor {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr);
     }
+    .workspace > :global(aside) {
+      grid-row: 3;
+      grid-column: 1;
+    }
+    header {
+      padding: 0 var(--space-3);
+    }
+    /* Above the capsule that turns the pages. */
+    .toolbar {
+      margin-bottom: 70px;
+    }
+  }
+  /* A narrow canvas keeps the icons of the buttons only. */
+  @container canvas (max-width: 660px) {
     header .label {
       display: none;
-    }
-    .workspace {
-      flex-direction: column;
-    }
-    .toolbar {
-      flex-direction: row;
-      scrollbar-width: thin;
-      border-right: none;
-      border-bottom: 1px solid var(--line);
-    }
-    .sep {
-      width: 1px;
-      height: auto;
-      margin: var(--space-1) 2px;
     }
   }
 </style>

@@ -1,32 +1,25 @@
-// The color palettes defined in styles/tokens.css, in the order the settings
-// show them. Names and descriptions live in strings.ts.
+// The colors of the design: tokens in styles/tokens.css, for the app and for
+// what grows behind it (lib/living). In the order the settings show them;
+// names and descriptions live in strings.ts.
 
-export const PALETTES = ['cortex', 'sage', 'golgi', 'nissl', 'eosin', 'myelin', 'confocal', 'brainbow', 'threshold', 'notebook', 'epaper', 'pencil', 'cyanotype'] as const
+export const PALETTES = ['ink', 'pink', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet'] as const
 export type Palette = (typeof PALETTES)[number]
 
 /** The palette when none is chosen; tokens.css also puts it on :root. */
-export const DEFAULT_PALETTE: Palette = 'cortex'
+export const DEFAULT_PALETTE: Palette = 'ink'
 
 /** Browser and app window color (meta theme-color) of each palette. */
-export const THEME_COLORS: Record<Palette, { light: string; dark: string }> = {
-  cortex: { light: '#3d3d3a', dark: '#121212' },
-  sage: { light: '#2f7a4b', dark: '#0e1411' },
-  golgi: { light: '#8a5714', dark: '#13110d' },
-  nissl: { light: '#6a4aa8', dark: '#121019' },
-  eosin: { light: '#a3305f', dark: '#150e12' },
-  myelin: { light: '#2f4fa2', dark: '#0d1020' },
-  confocal: { light: '#0b7282', dark: '#0a0d13' },
-  brainbow: { light: '#b23f1a', dark: '#121213' },
-  threshold: { light: '#0052cc', dark: '#000000' },
-  notebook: { light: '#26211a', dark: '#18150f' },
-  epaper: { light: '#151515', dark: '#101010' },
-  pencil: { light: '#1f6b3a', dark: '#131413' },
-  cyanotype: { light: '#17406f', dark: '#0f2546' },
+const THEME_COLORS: Record<Palette, { light: string; dark: string }> = {
+  ink: { light: '#ffffff', dark: '#1b1c1c' },
+  pink: { light: '#fefdfd', dark: '#201a1c' },
+  orange: { light: '#fefdfc', dark: '#201b18' },
+  yellow: { light: '#fefdfc', dark: '#1d1c17' },
+  green: { light: '#fcfefd', dark: '#181d19' },
+  teal: { light: '#fcfefe', dark: '#151e1e' },
+  blue: { light: '#fdfdfe', dark: '#171c23' },
+  violet: { light: '#fdfdfe', dark: '#1d1a22' },
 }
 
-/**
- * The drawn designs: beyond colors they draw lines by hand, shade and show
- * neurons (styles/sketch.css). The settings list them under their own heading,
- * and <html data-drawn> is set while one is chosen.
- */
-export const DRAWN: ReadonlySet<Palette> = new Set(['notebook', 'epaper', 'pencil', 'cyanotype'])
+export function themeColor(palette: Palette, theme: 'light' | 'dark' | 'oled'): string {
+  return theme === 'oled' ? '#000000' : THEME_COLORS[palette][theme]
+}

@@ -68,8 +68,7 @@
     t.tokenMeta(t.tokenScopes[tok.scope] ?? tok.scope, ago(tok.createdAt), tok.expiresAt ? t.tokenExpires(stamp(tok.expiresAt)) : t.tokenNeverExpires)
 </script>
 
-<section class="section tokens">
-  <h3>{t.tokensTitle}</h3>
+<section class="section tokens" aria-label={t.tokensTitle}>
   <p class="hint">{t.tokensText}</p>
 
   {#if created}
@@ -131,16 +130,7 @@
   .section {
     display: flex;
     flex-direction: column;
-    padding: 16px 20px 18px;
-    border-top: 1px solid var(--line);
-  }
-  h3 {
-    margin: 0 0 4px;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    padding: 6px 20px 18px;
   }
   .hint,
   .muted {

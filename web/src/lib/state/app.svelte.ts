@@ -1,3 +1,4 @@
+import type { ProfilePage } from '../profilePages'
 import { SvelteSet } from 'svelte/reactivity'
 import { ApiError, onUnauthorized } from '../api/client'
 import * as api from '../api/soma'
@@ -28,6 +29,7 @@ import { DEFAULT_SETTINGS, getSettings, type SomaSettings } from '../api/setting
 import { adjacentDaily, dailyContext, dailyDate, dailyPath, dailyProblem, templatesOf } from '../daily'
 import { fillTemplate, startOfDay } from '../dates'
 import { NoteSession } from './note.svelte'
+import { layout } from './layout.svelte'
 import { live, type CollabEventName } from './live.svelte'
 import type { CollabEvent, NoticeEvent, PresenceEvent, SavedEvent } from '../api/collab'
 import { settings } from './settings.svelte'
@@ -73,6 +75,7 @@ export interface ConfirmRequest {
 
 const EXPANDED_KEY = 'dendronotes.expanded'
 const LAST_SOMA_KEY = 'dendronotes.lastSoma'
+const SETTINGS_KEY = 'dendronotes.somaSettings'
 const SORT_KEY = 'dendronotes.sort'
 
 /** Open folders are remembered per soma. */
@@ -94,8 +97,22 @@ function storage(key: string, value?: string): string | null {
   }
 }
 
+/**
+ * The settings of a soma as they were here last, until the server has
+ * answered: what is switched off does not show up for a moment.
+ */
+function rememberedSettings(id: string): SomaSettings {
+  try {
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(storage(`${SETTINGS_KEY}.${id}`) ?? '{}') as Partial<SomaSettings>) }
+  } catch {
+    return DEFAULT_SETTINGS
+  }
+}
+
 /** Most files one drop from the computer uploads. */
 const MAX_DROP_FILES = 1000
+/** Milliseconds the open note stays while the next one loads. */
+const PATIENCE = 500
 
 class App {
   auth = $state<AuthState>('checking')
@@ -109,6 +126,9 @@ class App {
   isAdmin = $derived(this.user?.role === 'admin')
   /** The version of dendronotes (the about line at the bottom). */
   version = $state('')
+
+  /** The server offers the tutorials (the admins may switch them off). */
+  tutorials = $state(true)
 
   /** The somas the account can open, and the one that is open. */
   somas = $state.raw<Membership[]>([])
@@ -140,31 +160,71 @@ class App {
 
   /** The soma's settings for templates and daily notes (the same for everyone). */
   somaSettings = $state.raw<SomaSettings>(DEFAULT_SETTINGS)
+  /** They are the server's, not what this browser remembers of them. */
+  settingsLoaded = $state(false)
+  /** Settled once the settings of the open soma are here. */
+  private settingsLoad: Promise<void> = Promise.resolve()
   /** The notes offered as templates for new notes. */
   templates = $derived(templatesOf(this.somaSettings, this.notePaths))
 
   note = $state.raw<NoteSession | null>(null)
+  /** The note that opens next: until its text is there, the open one stays. */
+  opening = $state.raw<NoteSession | null>(null)
+  /** Done once the note named by the URL is the open one. */
+  private arrival: Promise<void> = Promise.resolve()
   /** The note opened last (the center of the local graph). */
   lastNotePath = $state<string | null>(null)
   /** A note that should get the cursor when it opens. */
   private focusNext: string | null = null
 
-  /** What the sidebar shows. */
-  sidebarView = $state<'files' | 'search' | 'tasks'>('files')
+  /** What the files and places show: the files, or the search in all notes. */
+  sidebarView = $state<'files' | 'search'>('files')
   searchQuery = $state('')
   /** Bumped to move the focus into the search field. */
   searchFocus = $state(0)
 
   switcherOpen = $state(false)
   settingsOpen = $state(false)
-  profileOpen = $state(false)
+  /** The settings open at those of the soma. */
+  settingsAtSoma = $state(false)
+  /** The page of the profile that is open. */
+  profilePage = $state<ProfilePage | null>(null)
   shareOpen = $state(false)
   trashOpen = $state(false)
-  /** The comments panel is shown next to the note. */
-  commentsOpen = $state(false)
+  /** What stands beside the note instead of the notes it leads to. */
+  private beside = $state<'comments' | 'details' | null>(null)
+  /** Comments or headings, whichever is shown with the open note. */
+  get panel(): 'comments' | 'details' | null {
+    return layout.phone ? layout.sheet : this.beside
+  }
+  /** Shows the comments or the headings beside the note (on a phone on a sheet over it) or puts them away. */
+  togglePanel(what: 'comments' | 'details', on: boolean): void {
+    if (!layout.phone) this.beside = on ? what : null
+    else if (on) router.setCover(what)
+    else layout.opened()
+  }
+  private looking = $state.raw<{ path: string; from: string; covers: boolean } | null>(null)
+  /** The drawing of the open note that is shown large over everything (null: none). */
+  get large(): string | null {
+    const l = this.looking
+    return l && l.from === this.note?.path && (!l.covers || router.cover === 'drawing') ? l.path : null
+  }
+  /** Shows a drawing of the open note large. On a phone "back" closes it. */
+  showLarge(path: string): void {
+    if (!path || !this.note) return
+    this.looking = { path, from: this.note.path, covers: layout.phone }
+    if (layout.phone) router.setCover('drawing')
+  }
+  hideLarge(): void {
+    this.looking = null
+    if (router.cover === 'drawing') router.setCover('')
+  }
+  showComments(): void {
+    this.togglePanel('comments', true)
+  }
   /** The history of the open note is shown. */
   historyOpen = $state(false)
-  /** A heading the open view should scroll to (set by the outline). */
+  /** A heading the open view should scroll to (set by the list of headings). */
   scrollRequest = $state.raw<{ line: number; slug: string } | null>(null)
 
   toasts = $state<Toast[]>([])
@@ -233,6 +293,7 @@ class App {
     this.stopKeeping()
     await offline.forget()
     live.stop()
+    this.stopOpening()
     this.closeNote()
     this.entries = []
     this.treeLoaded = false
@@ -256,6 +317,7 @@ class App {
     this.logoutUrl = me.logoutUrl ?? ''
     this.mailEnabled = me.mail ?? false
     this.version = me.version ?? ''
+    this.tutorials = me.tutorials ?? true
     this.auth = 'authenticated'
     // What was kept on this device for another account goes now.
     void offline.start(me.user.id)
@@ -366,9 +428,8 @@ class App {
   /** Opens a soma: its tree and live updates. Called when the URL names another soma. */
   useSoma(id: string): void {
     if (id === this.somaId && currentSoma() === id) return
-    const prev = this.note
-    if (prev) void prev.flush().finally(() => prev.close())
-    this.note = null
+    this.stopOpening()
+    this.show(null)
     live.stop()
     this.somaId = id
     setSoma(id)
@@ -380,9 +441,10 @@ class App {
     const mode = storage(`${SORT_KEY}.${id}`)
     this.sortMode = SORT_MODES.includes(mode as SortMode) ? (mode as SortMode) : 'name'
     storage(LAST_SOMA_KEY, id)
-    this.somaSettings = DEFAULT_SETTINGS
+    this.settingsLoaded = false
+    this.somaSettings = rememberedSettings(id)
     void this.refresh()
-    void this.loadSettings()
+    this.settingsLoad = this.loadSettings()
     live.start({
       resync: () => {
         void this.refresh()
@@ -393,6 +455,7 @@ class App {
       change: (c) => this.applyChange(c),
       access: () => void this.refreshSomas(),
       settings: () => void this.loadSettings(),
+      server: (offers) => (this.tutorials = offers.tutorials ?? this.tutorials),
       collab: (name, data) => this.collabEvent(name, data),
       refused: () => void this.checkSession(),
     })
@@ -500,6 +563,7 @@ class App {
     this.stopKeeping()
     void offline.forget()
     live.stop()
+    this.stopOpening()
     this.closeNote()
     this.somaId = ''
     setSoma('')
@@ -557,15 +621,22 @@ class App {
     this.edit = { kind, parent, template }
   }
 
-  /** Loads the soma's settings for templates and daily notes. */
+  /** Loads the soma's settings: templates, daily notes and what it shows. */
   async loadSettings(): Promise<void> {
     const id = this.somaId
     try {
       const s = await getSettings()
-      if (this.somaId === id) this.somaSettings = s
+      if (this.somaId === id) this.setSettings(s)
     } catch {
       // The defaults (or what was loaded before) stay; the tree reports errors.
     }
+  }
+
+  /** Takes the open soma's settings from the server. */
+  setSettings(s: SomaSettings): void {
+    this.somaSettings = s
+    this.settingsLoaded = true
+    storage(`${SETTINGS_KEY}.${this.somaId}`, JSON.stringify(s))
   }
 
   /**
@@ -797,10 +868,11 @@ class App {
 
   // --- Search -------------------------------------------------------------
 
-  /** Opens the search in the sidebar, optionally with a query. */
+  /** Opens the search in the text of all notes, optionally with a query. */
   openSearch(query?: string): void {
     if (query !== undefined) this.searchQuery = query
     this.sidebarView = 'search'
+    layout.showPlaces(true)
     this.searchFocus++
   }
 
@@ -822,6 +894,7 @@ class App {
   /** Opens a note and scrolls to a line (search results, backlinks). */
   async openAt(path: string, line: number): Promise<void> {
     await this.navigate(path)
+    await this.arrival
     if (line >= 0 && this.note?.path === path) this.scrollRequest = { line, slug: '' }
   }
 
@@ -892,6 +965,7 @@ class App {
   /** User-initiated navigation. */
   async navigate(path: string | null): Promise<void> {
     router.go(path)
+    layout.opened()
   }
 
   /** The id of this tab's event stream, for joining notes (NoteHost). */
@@ -936,8 +1010,12 @@ class App {
 
   /** Routes the events of editing together to the open note. */
   private collabEvent(name: CollabEventName, data: unknown): void {
-    const n = this.note
-    if (!n || data === null || typeof data !== 'object') return
+    if (data === null || typeof data !== 'object') return
+    // Each takes only what names its own document.
+    for (const n of [this.note, this.opening]) if (n) this.tellNote(n, name, data)
+  }
+
+  private tellNote(n: NoteSession, name: CollabEventName, data: object): void {
     switch (name) {
       case 'collab':
         n.receive(data as CollabEvent)
@@ -950,7 +1028,7 @@ class App {
         break
       case 'notice': {
         const to = n.notice(data as NoticeEvent)
-        if (to && router.notePath !== to && this.note === n) router.go(to, true)
+        if (to && router.notePath !== to && this.note === n && !this.opening) router.go(to, true)
         break
       }
     }
@@ -1110,51 +1188,63 @@ class App {
   dailyDay = $derived(this.note ? dailyDate(this.somaSettings, this.note.path) : null)
 
   /**
-   * Opens the daily note of a day (today without one). A missing one is made
-   * from the daily template; its folder appears only then.
+   * Opens the daily note of a day (today without one). A missing one opens as
+   * an empty page: its file and folder appear with the first change.
    */
   async openDaily(day: Date = new Date()): Promise<void> {
     if (!this.somaId) return
     if (!this.treeLoaded) await this.refresh()
-    const s = this.somaSettings
-    const problem = dailyProblem(s, day)
+    await this.settingsLoad
+    const problem = dailyProblem(this.somaSettings, day)
     if (problem) {
       this.toast(strings.daily.badFormat(problem))
       return
     }
-    const path = dailyPath(s, day)
-    if (this.notePaths.includes(path)) {
-      await this.navigate(path)
-      return
-    }
-    if (!this.can.create) {
-      this.toast(strings.daily.missing, 'info')
-      return
-    }
-    let content = ''
-    if (s.dailyTemplate) {
-      try {
-        content = fillTemplate((await api.readNote(s.dailyTemplate)).content, dailyContext(s, startOfDay(day), new Date()))
-      } catch (err) {
-        if (!(err instanceof ApiError && err.status === 404)) {
-          this.toast(errorMessage(err))
-          return
-        }
-        this.toast(strings.daily.templateMissing(s.dailyTemplate), 'info')
+    const path = dailyPath(this.somaSettings, day)
+    if (!this.notePaths.includes(path)) {
+      if (!this.can.create) {
+        this.toast(strings.daily.missing, 'info')
+        return
+      }
+      this.focusNext = path
+      // It was open and got deleted: begin it anew.
+      if (this.note?.path === path && this.note.status === 'missing') {
+        this.closeNote()
+        this.openPath(path)
       }
     }
+    await this.navigate(path)
+  }
+
+  /** What a missing daily note starts with: the template, or nothing (NoteHost). */
+  async draft(path: string): Promise<string | null> {
+    if (!this.can.create) return null
+    await this.settingsLoad
+    const s = this.somaSettings
+    const day = dailyDate(s, path)
+    if (!day || dailyPath(s, day) !== path) return null
+    if (!s.dailyTemplate) return ''
+    try {
+      return fillTemplate((await api.readNote(s.dailyTemplate)).content, dailyContext(s, startOfDay(day), new Date()))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) this.toast(strings.daily.templateMissing(s.dailyTemplate), 'info')
+      else this.toast(errorMessage(err))
+      return ''
+    }
+  }
+
+  /** Creates the note of a draft; false when it exists already (NoteHost). */
+  async create(path: string, content: string): Promise<boolean> {
+    // Whoever is typing stays in the editor.
+    settings.view = 'edit'
     try {
       await api.createNote(path, content)
     } catch (err) {
-      if (!(err instanceof ApiError && err.code === 'exists')) {
-        this.toast(errorMessage(err))
-        return
-      }
+      if (err instanceof ApiError && err.code === 'exists') return false
+      throw err
     }
-    for (const dir of ancestors(path)) this.expanded.add(dir)
-    await this.refresh()
-    this.focusNext = path
-    await this.navigate(path)
+    void this.refresh()
+    return true
   }
 
   /** The existing daily note before (-1) or after (1) the open one. */
@@ -1211,25 +1301,50 @@ class App {
 
   /** Follows the URL: opens the note it names (or none). */
   openPath(path: string | null): void {
-    if (this.note?.path === path) return
+    if ((this.opening ?? this.note)?.path === path) return
+    this.stopOpening()
     const prev = this.note
     if (path && isDrawingPath(path)) {
       if (prev && isNote(prev.path)) this.drawingReturn = prev.path
     } else {
       this.drawingReturn = null
     }
-    if (prev) void prev.flush().finally(() => prev.close())
     if (path === null) {
-      this.note = null
+      this.show(null)
       return
     }
     this.lastNotePath = path
+    // Back again before the other one was there.
+    if (prev?.path === path) return
     const session = new NoteSession(path, this)
     session.autofocus = this.focusNext === path
     this.focusNext = null
-    this.note = session
-    void session.load()
+    const loaded = session.load()
     for (const dir of ancestors(path)) this.expanded.add(dir)
+    if (!prev || session.status !== 'loading') {
+      this.show(session)
+      return
+    }
+    // The open note stays until the next one is there, so nothing flashes; a
+    // slow one says that it loads.
+    this.opening = session
+    this.arrival = Promise.race([loaded, new Promise((done) => setTimeout(done, PATIENCE))]).then(() => {
+      if (this.opening !== session) return
+      this.opening = null
+      this.show(session)
+    })
+  }
+
+  /** Puts a note in the place of the open one, whose last changes are sent. */
+  private show(next: NoteSession | null): void {
+    const prev = this.note
+    this.note = next
+    if (prev) void prev.flush().finally(() => prev.close())
+  }
+
+  private stopOpening(): void {
+    this.opening?.close()
+    this.opening = null
   }
 
   private closeNote(): void {

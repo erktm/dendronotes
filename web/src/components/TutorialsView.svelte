@@ -17,29 +17,9 @@
 
 {#snippet rich(text: string)}{#each parts(text) as p, i (i)}{#if p.code}<kbd>{p.text}</kbd>{:else}{p.text}{/if}{/each}{/snippet}
 
-<section class="tutorials" aria-labelledby="tutorials-title">
-  <header>
-    <h1 id="tutorials-title">{t.title}</h1>
-    <p class="intro">{t.intro}</p>
-  </header>
-  <div class="body">
-    <nav aria-label={t.topicsLabel}>
-      <ol>
-        {#each t.topics as x, i (x.id)}
-          <li>
-            <button type="button" aria-current={x.id === topic.id ? 'page' : undefined} onclick={() => router.goTutorials(x.id)}>
-              <span class="num">{i + 1}</span>
-              <span class="what">
-                <strong>{x.title}</strong>
-                <span>{x.summary}</span>
-              </span>
-            </button>
-          </li>
-        {/each}
-      </ol>
-    </nav>
-    <article aria-labelledby="topic-title">
-      <h2 id="topic-title">{topic.title}</h2>
+<section class="page tutorials" aria-labelledby="topic-title">
+  <header class="page-head"><h1 id="topic-title" data-wire-title>{topic.title}</h1></header>
+    <article>
       <p class="summary">{topic.summary}</p>
       <ol class="steps" class:none={topic.steps.length === 0}>
         {#each topic.steps as step, i (i)}
@@ -71,65 +51,13 @@
         </button>
       {/if}
     </article>
-  </div>
 </section>
 
 <style>
-  .tutorials {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    overflow: auto;
-  }
-  header {
-    padding: var(--space-6) var(--space-6) var(--space-4);
-    border-bottom: 1px solid var(--line);
-  }
-  h1 {
-    margin: 0 0 var(--space-1);
-    font-size: var(--text-xl);
-    font-weight: 650;
-  }
-  .intro,
   .summary {
+    margin-top: 6px;
     color: var(--text-muted);
   }
-  .body {
-    display: grid;
-    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
-    gap: var(--space-6);
-    padding: var(--space-6);
-  }
-  nav ol {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  nav button {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text);
-    text-align: left;
-    cursor: pointer;
-  }
-  nav button:hover {
-    background: var(--bg-hover);
-  }
-  nav button[aria-current='page'] {
-    border-color: var(--line);
-    background: var(--accent-soft);
-  }
-  .num,
   .step-num {
     display: grid;
     flex: none;
@@ -140,29 +68,6 @@
     background: var(--bg-sunken);
     color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: 650;
-  }
-  nav button[aria-current='page'] .num {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .what {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    font-size: var(--text-sm);
-  }
-  .what span {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-  article {
-    max-width: 680px;
-  }
-  h2 {
-    margin: 0 0 var(--space-1);
-    font-size: var(--text-lg);
     font-weight: 650;
   }
   .steps {
@@ -241,10 +146,5 @@
   }
   .next:hover {
     background: var(--bg-hover);
-  }
-  @media (max-width: 760px) {
-    .body {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

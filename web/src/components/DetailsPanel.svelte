@@ -1,86 +1,62 @@
 <script lang="ts">
+  // The headings of the open note and the sentences other notes mention it in.
+  // The notes themselves stand in "leads here" and "leads to" already.
   import type { NoteSession } from '../lib/state/note.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { layout } from '../lib/state/layout.svelte'
   import { live } from '../lib/state/live.svelte'
   import { backlinks as fetchBacklinks, mentions as fetchMentions, type Backlink, type Mention, type MentionNote } from '../lib/api/soma'
-  import { snippetParts } from '../lib/snippet'
+  import { contextParts } from '../lib/context'
+  import type { SnippetPart } from '../lib/snippet'
   import { displayName } from '../lib/paths'
   import { outline } from '../lib/outline'
-  import { parseSynapses, synapseLabel } from '../lib/synapses'
   import { strings } from '../lib/strings'
 
   let { session }: { session: NoteSession } = $props()
 
-  const headings = $derived(outline(session.content))
+  const t = strings.details
 
-  /** One entry per distinct target, in order of first appearance. */
-  const synapses = $derived.by(() => {
-    const seen = new Set<string>()
-    const out: { target: string; markdown: boolean; label: string; resolved: string | null; embed: boolean }[] = []
-    for (const ref of parseSynapses(session.content)) {
-      const resolved = app.resolveSynapse(ref.target, ref.markdown, session.path)
-      const key = resolved ?? `?${ref.target.toLowerCase()}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push({ target: ref.target, markdown: ref.markdown, label: synapseLabel({ target: ref.target }), resolved, embed: ref.embed })
-    }
-    return out
-  })
+  const headings = $derived(outline(session.content))
+  /** The list starts at the left, whatever level its first heading has. */
+  const top = $derived(Math.min(...headings.map((h) => h.level)))
 
   /** Notes with synapses to this one; null while loading. */
-  let incoming = $state.raw<Backlink[] | null>(null)
-  let incomingFor = ''
-
-  $effect(() => {
-    const path = session.path
-    void live.version // any change in the soma may add or remove synapses
-    if (path !== incomingFor) incoming = null
-    const ctrl = new AbortController()
-    const timer = setTimeout(
-      async () => {
-        try {
-          incoming = await fetchBacklinks(path, ctrl.signal)
-          incomingFor = path
-        } catch {
-          if (!ctrl.signal.aborted) incoming = []
-        }
-      },
-      path === incomingFor ? 300 : 0,
-    )
-    return () => {
-      clearTimeout(timer)
-      ctrl.abort()
-    }
-  })
-
-  const incomingCount = $derived(incoming?.reduce((n, b) => n + b.synapses.length, 0) ?? 0)
-
-  /** Notes naming this one as plain text without a synapse to it; null while loading. */
-  let unlinked = $state.raw<MentionNote[] | null>(null)
-  let unlinkedComplete = $state(true)
-  let unlinkedFor = ''
-  /** Bumped to load the mentions again at once (after linking one). */
-  let reloadMentions = $state(0)
+  let linked = $state.raw<Backlink[] | null>(null)
+  /** Notes naming this one as plain text without a synapse to it. */
+  let unlinked = $state.raw<MentionNote[]>([])
+  let complete = $state(true)
+  let loadedFor = ''
+  /** Bumped to load again at once (after linking a mention). */
+  let reload = $state(0)
   let linking = $state(false)
 
   $effect(() => {
     const path = session.path
     void live.version // a change anywhere may add or remove mentions
-    void reloadMentions
-    if (path !== unlinkedFor) unlinked = null
+    void reload
+    if (path !== loadedFor) {
+      linked = null
+      unlinked = []
+    }
     const ctrl = new AbortController()
     const timer = setTimeout(
-      async () => {
-        try {
-          const r = await fetchMentions(path, ctrl.signal)
-          unlinked = r.mentions
-          unlinkedComplete = r.complete
-          unlinkedFor = path
-        } catch {
-          if (!ctrl.signal.aborted) unlinked = []
-        }
+      () => {
+        loadedFor = path
+        fetchBacklinks(path, ctrl.signal).then(
+          (found) => (linked = found),
+          () => {
+            if (!ctrl.signal.aborted) linked ??= []
+          },
+        )
+        fetchMentions(path, ctrl.signal).then(
+          (found) => {
+            unlinked = found.mentions
+            complete = found.complete
+          },
+          () => undefined,
+        )
       },
-      path === unlinkedFor ? 300 : 0,
+      path === loadedFor ? 300 : 0,
     )
     return () => {
       clearTimeout(timer)
@@ -88,174 +64,93 @@
     }
   })
 
-  const unlinkedCount = $derived(unlinked?.reduce((n, m) => n + m.mentions.length, 0) ?? 0)
+  /** The line as it reads, with the name of this note marked. */
+  const sentence = (from: string, context: string) => contextParts(context, (ref) => app.resolveSynapse(ref.target, ref.markdown, from) === session.path)
 
   async function link(note: string, m: Mention) {
     if (linking) return
     linking = true
     try {
-      if (await app.linkMention(session.path, note, m)) reloadMentions++
+      if (await app.linkMention(session.path, note, m)) reload++
     } finally {
       linking = false
     }
   }
 </script>
 
-<aside class="panel" aria-label={strings.details.label}>
-  <section>
-    <h2>{strings.details.outline}</h2>
-    {#if headings.length === 0}
-      <p class="empty">{strings.details.noHeadings}</p>
-    {:else}
-      <ol class="outline">
-        {#each headings as h (h.line)}
-          <li class="level-{Math.min(h.level, 4)}">
-            <button type="button" onclick={() => (app.scrollRequest = { line: h.line, slug: h.slug })}>{h.text}</button>
-          </li>
-        {/each}
-      </ol>
-    {/if}
-  </section>
+{#snippet line(path: string, at: number, parts: SnippetPart[])}
+  <button type="button" class="line" title={t.openAt(displayName(path), at)} onclick={() => void app.openAt(path, at)}>
+    {#each parts as p, i (i)}{#if p.mark}<strong>{p.text}</strong>{:else}{p.text}{/if}{/each}
+  </button>
+{/snippet}
 
-  <section>
-    <h2>{strings.details.outgoing} <span class="count">{synapses.length}</span></h2>
-    {#if synapses.length === 0}
-      <p class="empty">{strings.details.noSynapses}</p>
-    {:else}
-      <ul class="synapses">
-        {#each synapses as s (s.resolved ?? s.target)}
-          <li>
-            <button
-              type="button"
-              class:unresolved={!s.resolved}
-              onclick={() => void app.openSynapse(s.target, s.markdown, session.path)}
-            >
-              <span class="dot" aria-hidden="true"></span>
-              <span class="label">{s.label}</span>
-              {#if !s.resolved}<span class="hint">· {strings.details.notCreated}</span>{:else if s.embed}<span class="hint">· {strings.details.embed}</span>{/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
+<aside class="panel" aria-label={t.label}>
+  <h3 class="io">{t.headings}</h3>
+  {#if headings.length}
+    <ol>
+      {#each headings as h (h.line)}
+        <li class="level-{Math.min(h.level - top, 3)}">
+          <button type="button" class="r" onclick={() => (layout.opened(), (app.scrollRequest = { line: h.line, slug: h.slug }))}><span class="r-name">{h.text}</span></button>
+        </li>
+      {/each}
+    </ol>
+  {:else}
+    <p class="nothing">{t.noHeadings}</p>
+  {/if}
 
-  <section>
-    <h2>{strings.details.incoming} {#if incoming}<span class="count">{incomingCount}</span>{/if}</h2>
-    {#if incoming === null}
-      <p class="empty">{strings.details.incomingLoading}</p>
-    {:else if incoming.length === 0}
-      <p class="empty">{strings.details.noIncoming}</p>
-    {:else}
-      <ul class="incoming">
-        {#each incoming as b (b.path)}
-          <li>
-            <button type="button" onclick={() => void app.navigate(b.path)}>
-              <span class="dot" aria-hidden="true"></span>
-              <span class="label">{displayName(b.path)}</span>
-            </button>
-            <ul class="contexts">
-              {#each b.synapses as syn, i (i)}
-                <li>
-                  <button
-                    type="button"
-                    class="context"
-                    title={strings.details.openAt(displayName(b.path), syn.line)}
-                    onclick={() => void app.openAt(b.path, syn.line)}
-                  >
-                    {syn.context}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
+  <h3 class="io">{t.mentions}</h3>
+  {#if linked?.length === 0 && unlinked.length === 0}
+    <p class="nothing">{t.noMentions}</p>
+  {/if}
+  <ul>
+    {#each linked ?? [] as b (b.path)}
+      <li>
+        <button type="button" class="r" onclick={() => void app.navigate(b.path)}><span class="r-name">{displayName(b.path)}</span></button>
+        <div class="lines">
+          {#each b.synapses as s, i (i)}{@render line(b.path, s.line, sentence(b.path, s.context))}{/each}
+        </div>
+      </li>
+    {/each}
+  </ul>
 
-  <section>
-    <h2>{strings.details.mentions} {#if unlinked}<span class="count">{unlinkedCount}</span>{/if}</h2>
-    {#if unlinked === null}
-      <p class="empty">{strings.details.mentionsLoading}</p>
-    {:else if unlinked.length === 0}
-      <p class="empty">{strings.details.noMentions}</p>
-    {:else}
-      <ul class="incoming">
-        {#each unlinked as n (n.path)}
-          <li>
-            <button type="button" onclick={() => void app.navigate(n.path)}>
-              <span class="dot mention" aria-hidden="true"></span>
-              <span class="label">{displayName(n.path)}</span>
-            </button>
-            <ul class="contexts">
-              {#each n.mentions as m (`${m.line}:${m.occurrence}`)}
-                <li class="mention-row">
-                  <button
-                    type="button"
-                    class="context"
-                    title={strings.details.openAt(displayName(n.path), m.line)}
-                    onclick={() => void app.openAt(n.path, m.line)}
-                  >
-                    <span>{#each snippetParts(m.context) as p, j (j)}{#if p.mark}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
-                  </button>
-                  {#if app.can.write && !n.readOnly}
-                    <button
-                      type="button"
-                      class="link"
-                      title={strings.details.linkMentionTitle(m.text, displayName(n.path))}
-                      aria-label={strings.details.linkMentionTitle(m.text, displayName(n.path))}
-                      disabled={linking}
-                      onclick={() => void link(n.path, m)}
-                    >
-                      {strings.details.linkMention}
-                    </button>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          </li>
-        {/each}
-      </ul>
-      {#if !unlinkedComplete}<p class="empty">{strings.details.mentionsIncomplete}</p>{/if}
-    {/if}
-  </section>
+  {#if unlinked.length}
+    <h3 class="io">{t.unlinked}</h3>
+    <ul>
+      {#each unlinked as n (n.path)}
+        <li>
+          <button type="button" class="r" onclick={() => void app.navigate(n.path)}><span class="r-name">{displayName(n.path)}</span></button>
+          <div class="lines">
+            {#each n.mentions as m (`${m.line}:${m.occurrence}`)}
+              <div class="open">
+                {@render line(n.path, m.line, contextParts(m.context))}
+                {#if app.can.write && !n.readOnly}
+                  {@const what = t.linkMentionTitle(m.text, displayName(n.path))}
+                  <button type="button" class="link" title={what} aria-label={what} disabled={linking} onclick={() => void link(n.path, m)}>{t.linkMention}</button>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        </li>
+      {/each}
+    </ul>
+    {#if !complete}<p class="nothing">{t.mentionsIncomplete}</p>{/if}
+  {/if}
 </aside>
 
 <style>
   .panel {
-    width: 280px;
-    flex: none;
     overflow: auto;
-    padding: 20px 14px;
-    border-left: 1px solid var(--line);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
+    padding-bottom: 24px;
   }
-  section + section {
-    margin-top: 24px;
+  .io:not(:first-child) {
+    margin-top: 14px;
   }
-  h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 8px 6px;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+  .nothing {
+    margin: 0;
+    padding: 4px 24px;
     color: var(--text-muted);
-  }
-  .count {
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--bg-sunken);
-    font-size: 11px;
-    letter-spacing: 0;
-  }
-  .empty {
-    margin: 0 0 0 6px;
-    color: var(--text-faint);
+    font-size: var(--row-text);
+    line-height: 22px;
   }
   ol,
   ul {
@@ -263,109 +158,69 @@
     padding: 0;
     list-style: none;
   }
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .level-1 .r {
+    padding-left: 26px;
+  }
+  .level-2 .r {
+    padding-left: 42px;
+  }
+  .level-3 .r {
+    padding-left: 58px;
+  }
+  .lines {
+    margin: 0 14px 8px 24px;
+    border-left: 1.3px solid var(--line-strong);
+  }
+  .line {
+    display: -webkit-box;
+    overflow: hidden;
     width: 100%;
-    min-height: 28px;
-    padding: 3px 8px;
+    padding: 4px 10px 4px 14px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 0 var(--corner) var(--corner) 0;
     background: transparent;
     color: var(--text-muted);
-    font-size: var(--text-sm);
+    font-size: 13.5px;
+    line-height: 20px;
     text-align: left;
     cursor: pointer;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
   }
-  button:hover {
+  .line:hover {
     background: var(--bg-hover);
     color: var(--text);
   }
-  .level-2 button {
-    padding-left: 20px;
+  .line strong {
+    color: var(--text);
+    font-weight: 600;
   }
-  .level-3 button {
-    padding-left: 32px;
-  }
-  .level-4 button {
-    padding-left: 44px;
-  }
-  .dot {
-    width: 7px;
-    height: 7px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-  .unresolved .dot {
-    border: 1px dashed var(--accent-2);
-    background: transparent;
-  }
-  .label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .hint {
-    flex: none;
-    color: var(--text-faint);
-  }
-  .contexts {
-    margin: 0 0 6px 15px;
-    padding-left: 8px;
-    border-left: 1px solid var(--line);
-  }
-  .context {
-    display: -webkit-box;
-    min-height: 0;
-    padding: 4px 8px;
-    overflow: hidden;
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-    line-height: 1.45;
-    white-space: normal;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  .dot.mention {
-    border: 1px solid var(--accent);
-    background: transparent;
-  }
-  .mention-row {
+  .open {
     display: flex;
     align-items: flex-start;
-    gap: 4px;
+    gap: 6px;
   }
-  .mention-row .context {
+  .open .line {
     flex: 1;
     min-width: 0;
   }
-  mark {
-    padding: 0 1px;
-    border-radius: 3px;
-    background: var(--accent-soft);
-    color: var(--accent-strong);
-    font-weight: 600;
-  }
   .link {
     flex: none;
-    width: auto;
-    min-height: 22px;
-    margin-top: 2px;
-    padding: 1px 8px;
-    border: 1px solid var(--line);
-    color: var(--accent-strong);
-    font-size: var(--text-xs);
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--pill);
+    background: transparent;
+    color: var(--accent);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .link:hover {
+    background: var(--bg-hover);
   }
   .link:disabled {
     cursor: default;
     opacity: 0.6;
-  }
-  @media (max-width: 1100px) {
-    .panel {
-      display: none;
-    }
   }
 </style>

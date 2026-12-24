@@ -15,9 +15,10 @@
   import Icon from './Icon.svelte'
   import { app, entryKind } from '../lib/state/app.svelte'
   import { templateLabel } from '../lib/daily'
-  import { isDrawingPath } from '../lib/drawing/paths'
+  import { drawingTitle, isDrawingPath } from '../lib/drawing/paths'
   import { router } from '../lib/router.svelte'
-  import { cssVars } from '../lib/actions'
+  import { layout } from '../lib/state/layout.svelte'
+  import { cssVars, longPress } from '../lib/actions'
   import { dirname, displayName, isNote } from '../lib/paths'
   import { droppedEntries, hasFolder } from '../lib/dropped'
   import { outermost } from '../lib/tree'
@@ -41,6 +42,13 @@
   const dropTarget = $derived(isDir && treeDrag.into === node.path)
   const place = $derived(treeDrag.place?.path === node.path ? treeDrag.place.at : null)
   const parent = $derived(dirname(node.path))
+
+  // The open note is in sight, also after its folder has opened. Not on
+  // phones: there this would turn the page.
+  let row: HTMLElement | undefined = $state()
+  $effect(() => {
+    if (active && row && !layout.phone) row.scrollIntoView({ block: 'nearest' })
+  })
 
   function onclick(e: MouseEvent) {
     if (app.can.organize && (e.metaKey || e.ctrlKey)) {
@@ -174,6 +182,7 @@
   class:drop={dropTarget}
   class:place-before={place === 'before'}
   class:place-after={place === 'after'}
+  use:cssVars={{ '--depth': depth }}
   {ondragover}
   {ondrop}
 >
@@ -186,28 +195,27 @@
     />
   {:else}
     <button
+      bind:this={row}
       type="button"
       class="row"
       class:active
       class:selected
-      class:muted={!isDir && !isNote(node.path)}
-      use:cssVars={{ '--depth': depth }}
-      draggable={app.can.organize ? 'true' : 'false'}
+      class:folder={isDir}
+      draggable={app.can.organize && !layout.phone ? 'true' : 'false'}
       title={node.path}
+      use:longPress
       {onclick}
       oncontextmenu={(e) => onmenu(e, node)}
       {onkeydown}
       {ondragstart}
       {ondragend}
     >
-      {#if isDir}
-        <span class="chevron" class:open><Icon name="chevron" size={14} /></span>
-        <Icon name={open ? 'folder-open' : 'folder'} size={17} />
-      {:else}
-        <span class="chevron"></span>
-        <Icon name={isNote(node.path) ? 'note' : isDrawingPath(node.path) ? 'drawing' : 'file'} size={17} />
+      <span class="label">{isDrawingPath(node.path) ? drawingTitle(node.path) : displayName(node.path)}</span>
+      {#if isDir && !open}
+        <span class="chevron"><Icon name="chevron" size={12} /></span>
+      {:else if !isDir && !isNote(node.path)}
+        <span class="badge"><Icon name={isDrawingPath(node.path) ? 'drawing' : 'file'} size={14} /></span>
       {/if}
-      <span class="label">{displayName(node.path)}</span>
       {#if node.readOnly}<span class="badge" title={strings.tree.readOnly}><Icon name="lock" size={13} /></span>{/if}
     </button>
   {/if}
@@ -237,20 +245,48 @@
     padding: 0;
     list-style: none;
   }
+  li {
+    position: relative;
+  }
+  /* What a folder holds hangs on it like twigs on a dendrite. */
+  ul > li::before,
+  ul > li:not(:last-child)::after {
+    position: absolute;
+    top: -4px;
+    left: calc(10px + (var(--depth) - 1) * 16px + 2px);
+    border-left: 1.3px solid var(--line-strong);
+    content: '';
+    pointer-events: none;
+  }
+  ul > li::before {
+    width: 9px;
+    height: calc(var(--row) / 2 + 4px);
+    border-bottom: 1.3px solid var(--line-strong);
+    border-bottom-left-radius: var(--bend);
+  }
+  ul > li:not(:last-child)::after {
+    bottom: 0;
+  }
+  .folder {
+    font-weight: 600;
+  }
   .row {
     display: flex;
     align-items: center;
     gap: 6px;
     width: 100%;
-    height: 30px;
-    padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--depth) * 14px);
+    height: var(--row);
+    padding: 0 10px 0 calc(10px + var(--depth) * 16px);
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--corner);
     background: transparent;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+    color: var(--text);
+    font-size: var(--row-text);
     text-align: left;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
   .row:hover {
     background: var(--bg-hover);
@@ -261,19 +297,19 @@
     outline-offset: -2px;
   }
   .row.active {
-    background: var(--accent-soft);
-    color: var(--text);
-    font-weight: 550;
+    background: var(--pick);
+    color: var(--on-pick);
   }
-  .row.active :global(.icon) {
-    color: var(--accent);
+  /* The row lies over the twig that leads to it. */
+  .row.active {
+    position: relative;
+    z-index: 1;
   }
-  .row.muted .label {
-    color: var(--text-faint);
+  .row.active :is(.badge, .chevron) {
+    color: inherit;
   }
   .row.selected {
     background: var(--accent-soft);
-    box-shadow: inset 3px 0 0 var(--accent);
     color: var(--text);
   }
   /* Where an entry lands in a folder sorted by hand. */
@@ -285,7 +321,7 @@
   .place-after > .row::after {
     position: absolute;
     right: 4px;
-    left: calc(var(--space-2) + var(--depth) * 14px);
+    left: calc(10px + var(--depth) * 16px);
     height: 2px;
     border-radius: 1px;
     background: var(--accent);
@@ -303,16 +339,11 @@
   }
   .chevron {
     display: grid;
-    place-items: center;
-    width: 14px;
+    flex: 1;
+    justify-items: start;
     color: var(--text-faint);
-    transition: transform 0.12s ease;
-  }
-  .chevron.open {
-    transform: rotate(90deg);
   }
   .label {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
@@ -320,6 +351,7 @@
   }
   .badge {
     display: grid;
+    flex: none;
     color: var(--text-faint);
   }
 </style>

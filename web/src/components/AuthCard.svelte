@@ -30,9 +30,6 @@
     gap: var(--space-4);
     min-height: 100%;
     padding: var(--space-6) var(--space-4);
-    background:
-      radial-gradient(60rem 30rem at 15% -10%, var(--accent-soft), transparent 60%),
-      var(--bg);
   }
   .card {
     width: min(100%, 380px);

@@ -10,6 +10,8 @@
     checked?: boolean
     /** Starts a new group (a line above). */
     separator?: boolean
+    /** The keys that do the same. */
+    hint?: string
   }
 </script>
 
@@ -94,6 +96,7 @@
         <span class="blank"></span>
       {/if}
       {item.label}
+      {#if item.hint}<kbd>{item.hint}</kbd>{/if}
     </button>
   {/each}
 </div>
@@ -142,6 +145,13 @@
     left: 4px;
     border-top: 1px solid var(--line);
     content: '';
+  }
+  kbd {
+    margin-left: auto;
+    padding-left: var(--space-4);
+    color: var(--text-faint);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
   }
   .blank {
     flex: none;

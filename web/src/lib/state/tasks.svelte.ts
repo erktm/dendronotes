@@ -1,5 +1,5 @@
 // The tasks of the open soma, shared by the task overview, the calendar and
-// the counter in the rail. The shell loads them when the soma changes and
+// the counter in the sidebar. The shell loads them when the soma changes and
 // again after change events; ticking goes through here so every view follows.
 
 import * as api from '../api/soma'

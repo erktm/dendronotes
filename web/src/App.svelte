@@ -2,7 +2,6 @@
   import { onMount } from 'svelte'
   import AppBanners from './components/AppBanners.svelte'
   import OfflineBanner from './components/OfflineBanner.svelte'
-  import AboutLine from './components/AboutLine.svelte'
   import Login from './components/Login.svelte'
   import Logo from './components/Logo.svelte'
   import ResetPassword from './components/ResetPassword.svelte'
@@ -32,6 +31,13 @@
   })
 </script>
 
+<!-- Behind everything, the sign-in page included; loaded on demand. -->
+{#if !publicToken}
+  {#await import('./components/Living.svelte') then m}
+    <m.default />
+  {/await}
+{/if}
+
 {#if publicToken}
   <!-- Loaded on demand: most visits never need it. -->
   {#await import('./components/PublicView.svelte') then m}
@@ -50,7 +56,6 @@
     <OfflineBanner />
     <AppBanners />
     <div class="frame-main"><Shell /></div>
-    <div class="frame-foot"><AboutLine version={app.version} /></div>
   </div>
 {/if}
 
@@ -65,11 +70,6 @@
   .frame-main {
     flex: 1;
     min-height: 0;
-  }
-  .frame-foot {
-    flex: none;
-    border-top: 1px solid var(--line);
-    background: var(--bg-sunken);
   }
   .splash {
     display: grid;

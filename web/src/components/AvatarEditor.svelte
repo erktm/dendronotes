@@ -173,8 +173,7 @@
   const colorOf = (c: number) => ({ ...user.avatar, color: c, photo: 0 })
 </script>
 
-<section class="section" aria-labelledby="avatar-title">
-  <h3 id="avatar-title">{strings.profile.picture}</h3>
+<section class="section" aria-label={strings.profile.picture}>
 
   {#if source}
     <div class="crop">
@@ -273,16 +272,7 @@
   .section {
     display: flex;
     flex-direction: column;
-    padding: 16px 20px 18px;
-    border-bottom: 1px solid var(--line);
-  }
-  h3 {
-    margin: 0 0 10px;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    padding: 6px 20px 18px;
   }
   .top {
     display: flex;
@@ -346,7 +336,6 @@
     background: var(--bg);
     color: var(--text);
     font: inherit;
-    text-transform: uppercase;
   }
   .initials:focus-visible,
   .area:focus-visible {

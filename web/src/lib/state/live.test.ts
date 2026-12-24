@@ -28,7 +28,7 @@ class FakeEventSource {
 }
 
 function handlers() {
-  return { resync: vi.fn(), change: vi.fn(), access: vi.fn(), settings: vi.fn(), collab: vi.fn(), refused: vi.fn() } satisfies LiveHandlers
+  return { resync: vi.fn(), change: vi.fn(), access: vi.fn(), settings: vi.fn(), server: vi.fn(), collab: vi.fn(), refused: vi.fn() } satisfies LiveHandlers
 }
 
 // A server answering polls from a script; a poll without an answer waits until aborted.
@@ -81,6 +81,8 @@ describe('live connection', () => {
     expect(h.resync).toHaveBeenCalledOnce()
     FakeEventSource.last!.emit('settings', { soma: 's1' })
     expect(h.settings).toHaveBeenCalledOnce()
+    FakeEventSource.last!.emit('server', { tutorials: false })
+    expect(h.server).toHaveBeenCalledWith({ tutorials: false })
   })
 
   it('polls when the stream is held back, and remembers it', async () => {

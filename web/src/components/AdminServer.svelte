@@ -21,6 +21,15 @@
 
   const settings = $derived(info ? Object.entries(info.settings).sort(([a], [b]) => a.localeCompare(b)) : [])
 
+  async function offerTutorials(input: HTMLInputElement) {
+    try {
+      app.tutorials = (await admin.setServerSettings({ tutorials: input.checked })).tutorials
+    } catch (err) {
+      input.checked = app.tutorials
+      app.toast(errorMessage(err))
+    }
+  }
+
   let checking = $state(false)
   async function check() {
     if (!info) return
@@ -91,6 +100,20 @@
     <p class="admin-empty">{t.loading}</p>
   {:else}
     <div class="admin-cards">
+      <div class="admin-card wide">
+        <h3>{t.offers}</h3>
+        <div class="offer">
+          <label for="offer-tutorials">{t.offerTutorials}<span class="admin-faint">{t.offerTutorialsDesc}</span></label>
+          <input
+            id="offer-tutorials"
+            class="switch"
+            type="checkbox"
+            role="switch"
+            checked={app.tutorials}
+            onchange={(e) => void offerTutorials(e.currentTarget)}
+          />
+        </div>
+      </div>
       <div class="admin-card">
         <h3>dendronotes</h3>
         <dl>
@@ -286,6 +309,16 @@
 </div>
 
 <style>
+  .offer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: var(--text-sm);
+  }
+  .offer span {
+    display: block;
+  }
   .warn-text {
     color: var(--warn-text);
   }

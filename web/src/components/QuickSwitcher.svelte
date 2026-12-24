@@ -20,9 +20,14 @@
     run: () => void
   }
 
-  /** Commands the switcher offers besides notes: the daily notes and the calendar. */
+  /** What the switcher runs besides opening notes: the places of the app and what has no button. */
   const commands = $derived.by((): Command[] => {
-    if (!app.somaId) return []
+    const everywhere: Command[] = [
+      { id: 'settings', label: strings.settings.title, words: ['settings', 'design', 'theme', 'dark', 'font', 'preferences'], icon: 'more', run: () => (app.settingsOpen = true) },
+    ]
+    if (app.tutorials) everywhere.push({ id: 'tutorials', label: strings.tutorials.title, words: ['tutorials', 'help', 'guide', 'keys'], icon: 'book', run: () => router.goTutorials() })
+    if (app.isAdmin) everywhere.push({ id: 'admin', label: strings.admin.title, words: ['admin', 'administration', 'users', 'groups', 'server'], icon: 'admin', run: () => router.goAdmin() })
+    if (!app.somaId) return everywhere
     const list: Command[] = [
       { id: 'today', label: strings.daily.today, words: ['today', 'daily', 'journal'], icon: 'calendar', run: () => void app.openDaily() },
     ]
@@ -30,7 +35,14 @@
     const next = app.adjacentDaily(1)
     if (prev) list.push({ id: 'previous', label: strings.daily.previous, words: ['previous', 'daily'], icon: 'calendar', run: () => void app.navigate(prev) })
     if (next) list.push({ id: 'next', label: strings.daily.next, words: ['next', 'daily'], icon: 'calendar', run: () => void app.navigate(next) })
-    list.push({ id: 'calendar', label: strings.calendar.switcher, words: ['calendar', 'tasks', 'due', 'deadline'], icon: 'calendar', run: () => router.goCalendar() })
+    if (app.somaSettings.tasks) list.push({ id: 'tasks', label: strings.tasks.title, words: ['tasks', 'due', 'overdue', 'todo'], icon: 'task', run: () => router.goTasks() })
+    if (app.somaSettings.calendar) list.push({ id: 'calendar', label: strings.calendar.title, words: ['calendar', 'tasks', 'due', 'deadline'], icon: 'calendar', run: () => router.goCalendar() })
+    list.push(
+      { id: 'graph', label: strings.graph.title, words: ['graph', 'synapses', 'map'], icon: 'graph', run: () => router.goGraph() },
+      { id: 'search', label: strings.switcher.searchAll, words: ['search', 'find', 'text', 'tags'], icon: 'search', run: () => app.openSearch() },
+    )
+    if (app.can.organize) list.push({ id: 'trash', label: strings.switcher.trash, words: ['trash', 'deleted', 'restore'], icon: 'trash', run: () => (app.trashOpen = true) })
+    list.push(...everywhere)
     return list
   })
 
@@ -62,19 +74,28 @@
       ranked.sort((a, b) => b.score - a.score)
       ranked = ranked.slice(0, 50)
     }
-    // Commands lead: with no query only "today", else those that match.
     const lower = q.toLowerCase()
-    const out: Item[] = commands
-      .filter((c) => (q ? fuzzyMatch(q, c.label) || c.words.some((w) => w.startsWith(lower)) : c.id === 'today'))
-      .map((c) => ({ kind: 'command', id: c.id, label: c.label, icon: c.icon, run: c.run }))
-    out.push(...ranked.map((r): Item => ({
+    const command = (c: Command): Item => ({ kind: 'command', id: c.id, label: c.label, icon: c.icon, run: c.run })
+    const note = (r: (typeof ranked)[number]): Item => ({
       kind: 'note',
       path: r.path,
       dir: dirname(r.path),
       chunks: highlightChunks(displayName(r.path), r.hits),
-    })))
+    })
+    // Notes that begin like the query lead, then the commands that do; what
+    // matches otherwise follows. With no query only "today" is above the notes.
+    const begins = (label: string) => label.toLowerCase().startsWith(lower)
+    const out: Item[] = q
+      ? [
+          ...ranked.filter((r) => begins(displayName(r.path))).map(note),
+          ...commands.filter((c) => begins(c.label)).map(command),
+          ...ranked.filter((r) => !begins(displayName(r.path))).map(note),
+          ...commands.filter((c) => !begins(c.label) && c.words.some((w) => w.startsWith(lower))).map(command),
+        ]
+      : [...commands.filter((c) => c.id === 'today').map(command), ...ranked.map(note)]
     const exists = notes.some((p) => displayName(p).toLowerCase() === q.toLowerCase())
     if (q && !exists && !nameProblem(q) && app.can.create) out.push({ kind: 'create', name: q })
+    if (q && app.somaId) out.push({ kind: 'command', id: 'search-text', label: strings.switcher.searchText(q), icon: 'search', run: () => app.openSearch(q) })
     return out
   })
 
@@ -180,10 +201,10 @@
             <span class="path">{item.dir}</span>
           {:else if item.kind === 'command'}
             <Icon name={item.icon} size={17} />
-            <span class="name command">{item.label}</span>
+            <span class="name">{item.label}</span>
           {:else}
             <Icon name="plus" size={17} />
-            <span class="name create">{strings.switcher.create(item.name)}</span>
+            <span class="name">{strings.switcher.create(item.name)}</span>
             <span class="path">{strings.switcher.inFolder(folder)}</span>
           {/if}
         </button>
@@ -191,12 +212,6 @@
         <p class="empty">{strings.switcher.empty}</p>
       {/each}
     </div>
-    <footer>
-      <span><kbd>↑</kbd> <kbd>↓</kbd> {strings.switcher.navigate}</span>
-      <span><kbd>↵</kbd> {strings.switcher.openKey}</span>
-      <span><kbd>⇧</kbd> <kbd>↵</kbd> {strings.switcher.createKey}</span>
-      <span><kbd>esc</kbd> {strings.switcher.close}</span>
-    </footer>
   </div>
 </dialog>
 
@@ -219,8 +234,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 52px;
-    padding: 0 16px;
+    height: 58px;
+    padding: 0 18px;
     border-bottom: 1px solid var(--line);
     color: var(--text-muted);
   }
@@ -231,7 +246,8 @@
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 16px;
+    font-size: 21px;
+    letter-spacing: -0.01em;
   }
   .results {
     max-height: min(420px, 50vh);
@@ -255,11 +271,13 @@
   .results button :global(.icon) {
     color: var(--text-faint);
   }
-  .results button.sel {
-    background: var(--accent-soft);
-  }
+  .results button.sel,
+  .results button.sel :is(.path, .name, b),
   .results button.sel :global(.icon) {
-    color: var(--accent);
+    color: var(--on-accent);
+  }
+  .results button.sel {
+    background: var(--accent);
   }
   .name {
     min-width: 0;
@@ -271,11 +289,6 @@
     color: var(--accent-strong);
     font-weight: 650;
   }
-  .create,
-  .command {
-    color: var(--accent);
-    font-weight: 550;
-  }
   .path {
     flex: none;
     margin-left: auto;
@@ -286,23 +299,5 @@
     margin: 0;
     padding: 12px 10px;
     color: var(--text-faint);
-  }
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    padding: 8px 16px;
-    border-top: 1px solid var(--line);
-    color: var(--text-faint);
-    font-size: 12px;
-  }
-  kbd {
-    padding: 0 5px;
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
-    background: var(--bg);
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: 11px;
   }
 </style>

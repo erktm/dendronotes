@@ -4,6 +4,7 @@
   import MentionInput from './MentionInput.svelte'
   import type { NoteSession } from '../lib/state/note.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { layout } from '../lib/state/layout.svelte'
   import { comments, type Thread } from '../lib/state/comments.svelte'
   import * as api from '../lib/api/comments'
   import type { Comment } from '../lib/api/comments'
@@ -180,7 +181,7 @@
         class:detached
         title={detached ? t.detached : t.showInNote}
         disabled={detached}
-        onclick={() => comments.show(th.root.id)}
+        onclick={() => (comments.show(th.root.id), layout.show('main'))}
       >
         “{shortQuote(th.root.quote)}”
       </button>
@@ -227,13 +228,6 @@
 {/snippet}
 
 <aside class="panel" aria-label={t.title}>
-  <header>
-    <h2>{t.title}</h2>
-    <button type="button" class="mini" aria-label={t.close} title={t.close} onclick={() => (app.commentsOpen = false)}>
-      <Icon name="close" size={16} />
-    </button>
-  </header>
-
   <div class="new" class:on={!!comments.draft}>
     {#if comments.draft}
       <p class="quote static">“{shortQuote(comments.draft.quote)}”</p>
@@ -284,28 +278,9 @@
 <style>
   .panel {
     display: flex;
-    flex: none;
     flex-direction: column;
-    width: 320px;
-    min-height: 0;
     overflow: auto;
-    border-left: 1px solid var(--line);
-    background: var(--bg-raised);
     font-size: var(--text-sm);
-  }
-  header {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 10px 8px 18px;
-  }
-  h2 {
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-muted);
   }
   .new {
     padding: 4px 14px 14px;
@@ -486,16 +461,5 @@
   }
   .toggle[aria-expanded='true'] :global(svg) {
     transform: rotate(90deg);
-  }
-  @media (max-width: 1100px) {
-    .panel {
-      position: fixed;
-      z-index: 20;
-      top: 48px;
-      right: 0;
-      bottom: 0;
-      width: min(92vw, 340px);
-      box-shadow: var(--shadow);
-    }
   }
 </style>

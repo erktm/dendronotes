@@ -92,8 +92,7 @@
     title={strings.somas.switch}
     onclick={toggle}
   >
-    <span class="dot" aria-hidden="true"></span>
-    <span class="name">{app.soma?.name ?? strings.somas.switch}</span>
+    <span class="name">{app.soma ? app.soma.name : strings.somas.switch}</span>
     {#if app.soma && app.soma.role !== 'owner'}<span class="badge">{roleLabel(app.soma)}</span>{/if}
     <span class="chev" aria-hidden="true"><Icon name="chevron" size={14} /></span>
   </button>
@@ -135,6 +134,16 @@
           <span class="label">{strings.somas.export}</span>
         </button>
       {/if}
+      {#if app.can.organize}
+        <button type="button" role="menuitem" onclick={() => (close(false), (app.settingsAtSoma = app.settingsOpen = true))}>
+          <span class="check" aria-hidden="true"><Icon name="sliders" size={14} /></span>
+          <span class="label">{strings.somas.settings}</span>
+        </button>
+        <button type="button" role="menuitem" onclick={() => (close(false), (app.trashOpen = true))}>
+          <span class="check" aria-hidden="true"><Icon name="trash" size={14} /></span>
+          <span class="label">{strings.trash.open}</span>
+        </button>
+      {/if}
       {#if app.soma?.role === 'owner'}
         <button type="button" role="menuitem" onclick={rename}>
           <span class="check" aria-hidden="true"><Icon name="pencil" size={14} /></span>
@@ -152,37 +161,32 @@
 <style>
   .switcher {
     position: relative;
-    padding: var(--space-2) var(--space-2) 0;
+    flex: none;
+    padding: 10px 14px 8px;
   }
   .current {
     display: flex;
     align-items: center;
-    gap: 8px;
-    width: 100%;
-    height: 34px;
-    padding: 0 8px 0 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg);
+    gap: 6px;
+    max-width: 100%;
+    height: var(--row);
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: var(--text-sm);
+    font-size: var(--row-text);
     font-weight: 600;
     text-align: left;
     cursor: pointer;
   }
-  .current:hover {
-    border-color: var(--line-strong);
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--accent);
+  .current:hover,
+  .current[aria-expanded='true'] {
+    background: var(--bg-hover);
+    color: var(--text);
   }
   .name {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
@@ -207,8 +211,8 @@
     position: absolute;
     z-index: 20;
     top: calc(100% + 4px);
-    right: var(--space-2);
-    left: var(--space-2);
+    right: 14px;
+    left: 14px;
     max-height: 60vh;
     padding: 4px;
     overflow: auto;
@@ -220,10 +224,7 @@
   .group {
     margin: 6px 8px 2px;
     color: var(--text-faint);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 12px;
   }
   .menu button {
     display: flex;

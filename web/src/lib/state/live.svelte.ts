@@ -6,7 +6,7 @@ export type LiveState = 'connecting' | 'live' | 'offline'
 
 export type CollabEventName = 'collab' | 'presence' | 'saved' | 'notice'
 const COLLAB_EVENTS: CollabEventName[] = ['collab', 'presence', 'saved', 'notice']
-const EVENT_NAMES = ['hello', ...COLLAB_EVENTS, 'change', 'access', 'trash', 'comments', 'notification', 'banners', 'settings']
+const EVENT_NAMES = ['hello', ...COLLAB_EVENTS, 'change', 'access', 'trash', 'comments', 'notification', 'banners', 'settings', 'server']
 
 export interface LiveHandlers {
   /** Stream (re)connected: reload what is shown, something may have been missed. */
@@ -15,8 +15,10 @@ export interface LiveHandlers {
   change(c: Change): void
   /** Members, roles or the soma itself changed: reload the soma list. */
   access(): void
-  /** The soma's settings for templates and daily notes changed. */
+  /** The soma's settings changed. */
   settings(): void
+  /** An admin changed what the server offers. */
+  server(offers: { tutorials?: boolean }): void
   /** Editing together: updates, cursors, saves and notices of open notes. */
   collab(name: CollabEventName, data: unknown): void
   /** The stream was refused; the session may have ended. */
@@ -245,6 +247,9 @@ class Live {
         return
       case 'settings':
         this.handlers?.settings()
+        return
+      case 'server':
+        this.handlers?.server(obj)
         return
       case 'trash':
         this.trashVersion++

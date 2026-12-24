@@ -1,68 +1,56 @@
 <script lang="ts">
   // The calendar of due tasks: a day, a week or a month at a time. The tasks
-  // come from the soma's shared list (tasksStore), are colored by how they
-  // stand and are ticked right here; a click on one opens its note there.
+  // come from the soma's shared list (tasksStore); a click on one opens its
+  // note there. The months stand on the left (Months), the tasks of the
+  // chosen day on the right (DayTasks).
   import Icon from './Icon.svelte'
+  import Options from './Options.svelte'
+  import type { MenuItem } from './ContextMenu.svelte'
+  import { focusOnMount } from '../lib/actions'
   import { app } from '../lib/state/app.svelte'
   import { tasksStore } from '../lib/state/tasks.svelte'
   import type { Task } from '../lib/api/soma'
-  import { type CalendarMode, dateOf, monthWeeks, rangeTitle, sameMonth, step, tasksByDay, weekDays } from '../lib/calendar'
-  import { dueText, isMarked, matchesFilter, taskLabel, taskStatus } from '../lib/tasks'
+  import { calendarView } from '../lib/state/calendarView.svelte'
+  import { layout } from '../lib/state/layout.svelte'
+  import { dateOf, monthWeeks, rangeTitle, sameMonth, step, weekDays } from '../lib/calendar'
+  import { dueText, taskLabel, taskStatus } from '../lib/tasks'
   import { displayName } from '../lib/paths'
   import { strings } from '../lib/strings'
 
   const t = strings.calendar
-  const KEY = 'dendronotes.calendar'
   /** Tasks a day of the month view lists before "+n more". */
   const MAX_CHIPS = 3
 
-  function remembered(): { mode: CalendarMode; done: boolean } {
-    try {
-      const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-      return { mode: ['day', 'week', 'month'].includes(v.mode) ? v.mode : 'month', done: v.done === true }
-    } catch {
-      return { mode: 'month', done: false }
-    }
-  }
+  const view = calendarView
+  let filtering = $state(view.filter !== '')
 
-  const start = remembered()
-  let mode = $state<CalendarMode>(start.mode)
-  let showDone = $state(start.done)
-  let filter = $state('')
-  /** The day the view is about: shown alone, or within its week or month. */
-  let day = $state(tasksStore.today)
-
-  $effect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ mode, done: showDone }))
-    } catch {
-      // private mode: the choice is not kept
-    }
-  })
+  $effect(() => view.remember())
 
   const today = $derived(tasksStore.today)
-  /** Marked tasks with a date: the calendar's tasks before filtering. */
-  const dated = $derived((tasksStore.list ?? []).filter((task) => !!task.due && isMarked(task)))
-  const shown = $derived(dated.filter((task) => (showDone || !task.done) && matchesFilter(task, filter.trim())))
-  const byDay = $derived(tasksByDay(shown))
-  const overdue = $derived(shown.filter((task) => !task.done && task.due! < today))
-  const title = $derived(rangeTitle(day, mode))
+  const title = $derived(rangeTitle(view.day, view.mode))
 
   const weekdayShort = new Intl.DateTimeFormat('en', { weekday: 'short' })
   const longDay = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' })
   const dayNumber = (d: string) => Number(d.slice(8))
-  const tasksOn = (d: string) => byDay.get(d) ?? []
+  const tasksOn = (d: string) => view.byDay.get(d) ?? []
 
-  function openDay(d: string) {
-    day = d
-    mode = 'day'
+  /** Chooses a day: its tasks stand on the right (a swipe away on phones). */
+  function choose(d: string) {
+    view.day = d
+    if (tasksOn(d).length) layout.show('right')
   }
 
+  const options = (): MenuItem[] => [
+    ...(['day', 'week', 'month'] as const).map((m): MenuItem => ({ label: t.modes[m]!, icon: 'check', checked: view.mode === m, action: () => (view.mode = m) })),
+    { label: t.showDone, icon: 'check', separator: true, checked: view.showDone, action: () => (view.showDone = !view.showDone) },
+    { label: t.filter, icon: 'search', separator: true, action: () => (filtering = true) },
+  ]
+
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && filter) {
-      e.preventDefault()
-      filter = ''
-    }
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    view.filter = ''
+    filtering = false
   }
 </script>
 
@@ -72,6 +60,7 @@
   <li class="row" class:done={task.done}>
     <input
       type="checkbox"
+      class="tick"
       checked={task.done}
       disabled={!app.can.write || tasksStore.busy === tasksStore.key(task)}
       aria-label={task.done ? strings.tasks.untick(label) : strings.tasks.tick(label)}
@@ -90,59 +79,53 @@
   </li>
 {/snippet}
 
-<div class="calendar">
-  <header class="bar">
-    <div class="nav">
-      <button type="button" class="icon-btn" aria-label={t.previous[mode]} title={t.previous[mode]} onclick={() => (day = step(day, mode, -1))}>
-        <Icon name="chevron-left" size={18} />
+<div class="page calendar" class:cols={view.mode === 'week'}>
+  <header class="page-head">
+    <h1 data-wire-title aria-live="polite">{title}</h1>
+    <div class="page-tools">
+      <button type="button" class="v-btn" aria-label={t.previous[view.mode]} title={t.previous[view.mode]} onclick={() => (view.day = step(view.day, view.mode, -1))}>
+        <Icon name="chevron-left" size={17} />
       </button>
-      <button type="button" class="today-btn" onclick={() => (day = today)}>{t.today}</button>
-      <button type="button" class="icon-btn" aria-label={t.next[mode]} title={t.next[mode]} onclick={() => (day = step(day, mode, 1))}>
-        <Icon name="chevron" size={18} />
+      <button type="button" class="v-btn" onclick={() => (view.day = today)}>{t.today}</button>
+      <button type="button" class="v-btn" aria-label={t.next[view.mode]} title={t.next[view.mode]} onclick={() => (view.day = step(view.day, view.mode, 1))}>
+        <Icon name="chevron" size={17} />
       </button>
-      <h1 aria-live="polite">{title}</h1>
-    </div>
-    <div class="tools">
-      <label class="field">
-        <Icon name="task" size={15} />
-        <span class="visually-hidden">{t.filter}</span>
-        <input bind:value={filter} type="search" placeholder={t.placeholder} autocomplete="off" spellcheck="false" {onkeydown} />
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={showDone} />
-        <span>{t.showDone}</span>
-      </label>
-      <div class="segmented" role="group" aria-label={t.modeLabel}>
-        {#each ['day', 'week', 'month'] as const as m (m)}
-          <button type="button" aria-pressed={mode === m} onclick={() => (mode = m)}>{t.modes[m]}</button>
-        {/each}
-      </div>
+      <Options label={t.modeLabel} items={options} />
     </div>
   </header>
+
+  {#if filtering}
+    <label class="v-filter">
+      <Icon name="search" size={15} />
+      <span class="visually-hidden">{t.filter}</span>
+      <input bind:value={view.filter} type="search" placeholder={t.placeholder} autocomplete="off" spellcheck="false" {onkeydown} use:focusOnMount />
+      <button type="button" class="v-btn" aria-label={strings.tasks.clear} title={strings.tasks.clear} onclick={() => ((view.filter = ''), (filtering = false))}><Icon name="close" size={15} /></button>
+    </label>
+  {/if}
 
   <div class="body">
     {#if tasksStore.list === null}
       <p class="hint">{strings.soma.loading}</p>
     {:else}
-      {#if dated.length === 0}
+      {#if view.dated.length === 0}
         <p class="hint">{t.none}</p>
-      {:else if shown.length === 0}
+      {:else if view.shown.length === 0}
         <p class="hint">{t.noneShown}</p>
       {/if}
       {#if !tasksStore.complete}
         <p class="hint">{strings.tasks.incomplete}</p>
       {/if}
 
-      {#if mode === 'month'}
+      {#if view.mode === 'month'}
         <div class="month">
-          {#each weekDays(day) as d (d)}
+          {#each weekDays(view.day) as d (d)}
             <div class="weekday" aria-hidden="true">{weekdayShort.format(dateOf(d))}</div>
           {/each}
-          {#each monthWeeks(day) as week (week[0])}
+          {#each monthWeeks(view.day) as week (week[0])}
             {#each week as d (d)}
               {@const list = tasksOn(d)}
-              <div class="cell" class:out={!sameMonth(d, day)} class:today={d === today}>
-                <button type="button" class="num" aria-label={t.showDay(longDay.format(dateOf(d)))} onclick={() => openDay(d)}>{dayNumber(d)}</button>
+              <div class="cell" class:out={!sameMonth(d, view.day)} class:today={d === today} class:chosen={d === view.day} data-wire-from={d === view.day ? 'day' : undefined}>
+                <button type="button" class="num" aria-label={t.showDay(longDay.format(dateOf(d)))} onclick={() => choose(d)}>{dayNumber(d)}</button>
                 <ul class="chips">
                   {#each list.slice(0, MAX_CHIPS) as task (tasksStore.key(task))}
                     {@const label = taskLabel(task.text) || '…'}
@@ -160,19 +143,19 @@
                   {/each}
                 </ul>
                 {#if list.length > MAX_CHIPS}
-                  <button type="button" class="more" onclick={() => openDay(d)}>{t.more(list.length - MAX_CHIPS)}</button>
+                  <button type="button" class="more" onclick={() => choose(d)}>{t.more(list.length - MAX_CHIPS)}</button>
                 {/if}
               </div>
             {/each}
           {/each}
         </div>
-      {:else if mode === 'week'}
+      {:else if view.mode === 'week'}
         <div class="week">
-          {#each weekDays(day) as d (d)}
+          {#each weekDays(view.day) as d (d)}
             {@const list = tasksOn(d)}
-            <section class="col" class:today={d === today}>
-              <h2>
-                <button type="button" aria-label={t.showDay(longDay.format(dateOf(d)))} onclick={() => openDay(d)}>
+            <section class="day-col" class:today={d === today} class:chosen={d === view.day}>
+              <h2 data-wire-from={d === view.day ? 'day' : undefined}>
+                <button type="button" aria-label={t.showDay(longDay.format(dateOf(d)))} onclick={() => choose(d)}>
                   <span class="wd">{weekdayShort.format(dateOf(d))}</span>
                   <span class="num">{dayNumber(d)}</span>
                 </button>
@@ -187,19 +170,19 @@
         </div>
       {:else}
         <div class="day">
-          {#if day === today && overdue.length}
+          {#if view.day === today && view.overdue.length}
             <section>
-              <h2 class="overdue">{t.overdue} <span class="n">{overdue.length}</span></h2>
+              <h2 class="overdue">{t.overdue} <span class="n">{view.overdue.length}</span></h2>
               <ul class="rows">
-                {#each overdue as task (tasksStore.key(task))}{@render row(task, true)}{/each}
+                {#each view.overdue as task (tasksStore.key(task))}{@render row(task, true)}{/each}
               </ul>
             </section>
           {/if}
           <section>
-            <h2>{t.due} <span class="n">{tasksOn(day).length}</span></h2>
-            {#if tasksOn(day).length}
+            <h2>{t.due} <span class="n">{tasksOn(view.day).length}</span></h2>
+            {#if tasksOn(view.day).length}
               <ul class="rows">
-                {#each tasksOn(day) as task (tasksStore.key(task))}{@render row(task, true)}{/each}
+                {#each tasksOn(view.day) as task (tasksStore.key(task))}{@render row(task, true)}{/each}
               </ul>
             {:else}
               <p class="hint">{t.nothing}</p>
@@ -213,127 +196,10 @@
 
 <style>
   .calendar {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    background: var(--bg);
-  }
-  .bar {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--line);
-  }
-  .nav,
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  h1 {
-    margin: 0 0 0 var(--space-2);
-    font-size: 1.15rem;
-    font-weight: 650;
-    white-space: nowrap;
-  }
-  .icon-btn,
-  .today-btn {
-    display: grid;
-    place-items: center;
-    height: 30px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg-raised);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-  .icon-btn {
-    width: 30px;
-  }
-  .today-btn {
-    padding: 0 12px;
-    font-weight: 550;
-  }
-  .icon-btn:hover,
-  .today-btn:hover {
-    background: var(--bg-hover);
-  }
-  .field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 220px;
-    max-width: 100%;
-    height: 30px;
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg);
-    color: var(--text-muted);
-  }
-  .field:focus-within {
-    border-color: var(--accent);
-    outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  }
-  .field input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    outline: none;
-  }
-  .check {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-  .check input {
-    accent-color: var(--accent);
-  }
-  .segmented {
-    display: inline-flex;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg-sunken);
-  }
-  .segmented button {
-    height: 26px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 550;
-    cursor: pointer;
-  }
-  .segmented button[aria-pressed='true'] {
-    background: var(--bg-raised);
-    color: var(--text);
-    box-shadow: var(--shadow);
+    --page-measure: 760px;
   }
   .body {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: var(--space-3) var(--space-4) var(--space-6);
+    margin-top: 16px;
   }
   .hint {
     margin: 0 0 var(--space-3);
@@ -373,53 +239,52 @@
   .month {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
-    border-left: 1px solid var(--line);
   }
   .weekday {
-    padding: 6px 8px;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    background: var(--bg-sunken);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    padding: 4px 8px;
+    color: var(--text-faint);
+    font-size: 12.5px;
   }
   .cell {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 3px;
     min-width: 0;
-    min-height: 112px;
-    padding: 4px;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
+    min-height: 104px;
+    padding: 6px 4px;
+    border-top: 1px solid var(--line);
   }
-  .cell.out {
-    background: var(--bg-sunken);
+  .cell.chosen {
+    background: var(--bg-hover);
   }
   .cell.out .num {
     color: var(--text-faint);
+    font-weight: 400;
   }
   .num {
     align-self: flex-start;
     min-width: 24px;
     height: 24px;
-    padding: 0 6px;
+    padding: 0 4px;
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: var(--text-muted);
+    color: var(--text);
     font: inherit;
-    font-size: var(--text-sm);
+    font-size: 13.5px;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
-  .num:hover {
-    background: var(--bg-hover);
-    color: var(--text);
+  /* The whole cell chooses the day; the tasks in it stay links. */
+  .cell > .num::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .cell > .num:hover::after {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   .cell.today .num {
     background: var(--accent);
@@ -432,36 +297,28 @@
     min-width: 0;
   }
   .chip {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 6px;
     width: 100%;
     min-width: 0;
-    padding: 2px 6px;
+    padding: 0 4px;
     border: 0;
-    border-radius: 5px;
-    background: var(--bg-sunken);
+    background: none;
     color: var(--text);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
+    line-height: 19px;
     text-align: left;
     cursor: pointer;
   }
   .chip:hover {
-    filter: brightness(0.96);
     text-decoration: underline;
   }
   .chip.overdue {
-    background: color-mix(in srgb, var(--err) 14%, transparent);
     color: var(--err);
-  }
-  .chip.today {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .chip.soon {
-    background: var(--warn-soft);
-    color: var(--warn-text);
   }
   .chip.done {
     color: var(--text-faint);
@@ -476,6 +333,8 @@
     text-overflow: ellipsis;
   }
   .more {
+    position: relative;
+    z-index: 1;
     align-self: flex-start;
     padding: 0 6px;
     border: 0;
@@ -483,7 +342,6 @@
     color: var(--text-muted);
     font: inherit;
     font-size: 12px;
-    font-weight: 600;
     cursor: pointer;
   }
   .more:hover {
@@ -495,64 +353,44 @@
   .week {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    min-height: 100%;
-    border-left: 1px solid var(--line);
+    gap: 0 10px;
   }
-  .col {
+  .day-col {
     min-width: 0;
-    border-right: 1px solid var(--line);
+    border-top: 1px solid var(--line);
   }
-  .col h2 {
-    position: sticky;
-    top: 0;
-    margin: 0;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
+  .day-col.chosen {
+    border-top-color: var(--text);
   }
-  .col h2 button {
+  .day-col h2 button {
     display: flex;
     align-items: baseline;
     gap: 6px;
     width: 100%;
-    padding: 8px 10px;
+    padding: 8px 0;
     border: 0;
     background: transparent;
-    color: var(--text-muted);
+    color: var(--text-faint);
     font: inherit;
+    font-size: 12.5px;
+    font-weight: 400;
     cursor: pointer;
   }
-  .col h2 button:hover {
-    background: var(--bg-hover);
+  .day-col .num {
+    padding: 0;
+    text-align: left;
+    line-height: 24px;
   }
-  .col .wd {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .col .num {
-    color: var(--text);
-    font-size: 1.1rem;
-    font-weight: 650;
-  }
-  .col.today h2 button,
-  .col.today .num {
+  .day-col.today h2 button,
+  .day-col.today .num {
     color: var(--accent);
   }
-  .col.today {
-    background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
-  }
-  .col .rows {
-    padding: 6px;
-  }
-  .col .row {
-    padding: 4px 2px;
+  .day-col .row {
+    gap: 6px;
+    padding: 4px 0;
   }
 
   /* Day */
-  .day {
-    max-width: 760px;
-  }
   .day section + section {
     margin-top: var(--space-4);
   }
@@ -561,11 +399,8 @@
     align-items: center;
     gap: 8px;
     margin: 0 0 6px;
-    color: var(--text-muted);
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 16px;
+    font-weight: 650;
   }
   .day h2.overdue {
     color: var(--err);
@@ -580,16 +415,10 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    padding: 6px 4px;
-    border-radius: var(--radius-sm);
+    padding: 5px 0;
   }
-  .row:hover {
-    background: var(--bg-hover);
-  }
-  .row input {
-    flex: none;
-    margin: 3px 0 0;
-    accent-color: var(--accent);
+  .row .tick {
+    margin-top: 2px;
   }
   .row .text {
     display: flex;
@@ -644,29 +473,9 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 
   /* Narrow screens: the month shows dots, the week becomes a list. */
   @media (max-width: 760px) {
-    .bar {
-      padding: var(--space-2) var(--space-3);
-    }
-    .body {
-      padding: var(--space-2) var(--space-3) var(--space-6);
-    }
-    .field {
-      width: 100%;
-    }
-    .tools {
-      width: 100%;
-    }
     .cell {
       min-height: 64px;
     }
@@ -693,11 +502,6 @@
     }
     .week {
       grid-template-columns: minmax(0, 1fr);
-      border-left: 0;
-    }
-    .col {
-      border-right: 0;
-      border-bottom: 1px solid var(--line);
     }
   }
 </style>

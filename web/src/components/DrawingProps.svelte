@@ -357,7 +357,7 @@
     padding: var(--space-3);
     overflow: auto;
     border-left: 1px solid var(--line);
-    background: var(--bg-raised);
+    background: var(--bg-side);
   }
   fieldset {
     display: flex;

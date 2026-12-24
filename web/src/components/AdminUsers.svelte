@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { closeOnBackdrop } from '../lib/actions'
   import Icon from './Icon.svelte'
   import Avatar from './Avatar.svelte'
   import { app } from '../lib/state/app.svelte'
+  import { layout } from '../lib/state/layout.svelte'
   import * as admin from '../lib/api/admin'
   import type { User } from '../lib/api/soma'
   import { errorMessage } from '../lib/errors'
@@ -33,6 +35,21 @@
       (u) => !q || u.username.toLowerCase().includes(q) || u.displayName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
     )
   })
+
+  // --- The chosen account, in the right column --------------------------------
+
+  // Beside the list there is always one; where it takes the list's place, none at first.
+  let pickedId = $state<number | null>(layout.wide ? (app.user?.id ?? null) : null)
+  const picked = $derived((users ?? []).find((u) => u.id === pickedId) ?? null)
+  $effect(() => {
+    layout.detail = picked ? detail : null
+    return () => (layout.detail = null)
+  })
+
+  function pick(u: User) {
+    pickedId = u.id
+    if (layout.phone) void tick().then(() => layout.show('right'))
+  }
 
   // --- Dialog ----------------------------------------------------------------
 
@@ -152,6 +169,54 @@
   )
 </script>
 
+{#snippet detail()}
+  {#if picked}
+    {@const u = picked}
+    {@const me = u.id === app.user?.id}
+    <section class="detail" aria-label={t.userDetail(u.username)}>
+      <h2 class="io">{t.userLabel}</h2>
+      <div class="r head" data-wire-out="user" data-wire-fixed>
+        <strong class="r-name">{u.displayName || u.username}</strong>
+        <button type="button" class="v-btn close" aria-label={strings.flow.closeDetail} title={strings.flow.closeDetail} onclick={() => (pickedId = null)}><Icon name="close" size={14} /></button>
+      </div>
+      <dl>
+        <dt>{t.username}</dt>
+        <dd>{u.username}</dd>
+        {#if u.email}<dt>{t.email}</dt><dd>{u.email}</dd>{/if}
+        <dt>{t.role}</dt>
+        <dd>{u.role === 'admin' ? t.roleAdmin : t.roleUser}</dd>
+        <dt>{t.source}</dt>
+        <dd>{strings.profile.sources[u.source] ?? u.source}</dd>
+        <dt>{t.status}</dt>
+        <dd>
+          {u.disabled ? t.disabled : t.active}
+          {#if u.twoFactor}<br />{t.twoFactorOn}{/if}
+          {#if tokenCounts[String(u.id)]}<br />{t.tokens(tokenCounts[String(u.id)] ?? 0)}{/if}
+        </dd>
+        <dt>{t.lastLogin}</dt>
+        <dd>{admin.formatDate(u.lastLoginAt) || t.never}</dd>
+      </dl>
+      <div class="do" role="group" aria-label={t.actions(u.username)}>
+        <button type="button" onclick={() => openDialog('edit', u)}>{t.edit}</button>
+        {#if u.source === 'local'}
+          <button type="button" onclick={() => openDialog('password', u)}>{t.resetPassword}</button>
+        {/if}
+        <button type="button" onclick={() => endSessions(u)}>{t.endSessions}</button>
+        {#if tokenCounts[String(u.id)]}
+          <button type="button" onclick={() => revokeTokens(u)}>{t.revokeTokens}</button>
+        {/if}
+        {#if u.twoFactor}
+          <button type="button" onclick={() => disableTwoFactor(u)}>{t.disableTwoFactor}</button>
+        {/if}
+        {#if !me}
+          <button type="button" onclick={() => toggleDisabled(u)}>{u.disabled ? t.enable : t.disable}</button>
+          <button type="button" class="danger" onclick={() => openDialog('delete', u)}>{t.deleteUser}</button>
+        {/if}
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
 <div class="admin-page">
   <div class="admin-toolbar">
     <input class="admin-filter" type="search" placeholder={t.searchUsers} aria-label={t.searchUsers} bind:value={filter} />
@@ -170,53 +235,22 @@
           <tr>
             <th>{t.username}</th>
             <th>{t.role}</th>
-            <th>{t.source}</th>
-            <th>{t.status}</th>
-            <th>{t.lastLogin}</th>
-            <th><span class="visually-hidden">{t.actions('')}</span></th>
+            <th class="when">{t.lastLogin}</th>
           </tr>
         </thead>
         <tbody>
           {#each shown as u (u.id)}
             {@const me = u.id === app.user?.id}
-            <tr>
+            <tr class:picked={u.id === pickedId} data-wire-from={u.id === pickedId ? 'user' : undefined}>
               <td>
-                <div class="person">
-                  <Avatar id={u.id} name={u.displayName || u.username} avatar={u.avatar} size={30} />
-                  <div>
-                    <strong>{u.displayName || u.username}</strong>
-                    {#if me}<span class="admin-pill accent">{t.you}</span>{/if}
-                    <div class="admin-faint">{u.username}{u.email ? ` · ${u.email}` : ''}</div>
-                  </div>
-                </div>
+                <button type="button" class="person" aria-pressed={u.id === pickedId} onclick={() => pick(u)}>
+                  <Avatar id={u.id} name={u.displayName || u.username} avatar={u.avatar} size={26} />
+                  <strong>{u.displayName || u.username}</strong>
+                  {#if u.disabled}<span class="off">{t.disabled}</span>{/if}
+                </button>
               </td>
-              <td><span class="admin-pill" class:accent={u.role === 'admin'}>{u.role === 'admin' ? t.roleAdmin : t.roleUser}</span></td>
-              <td class="admin-muted">{strings.profile.sources[u.source] ?? u.source}</td>
-              <td>
-                <span class="admin-pill" class:warn={u.disabled}>{u.disabled ? t.disabled : t.active}</span>
-                {#if u.twoFactor}<div class="admin-faint">{t.twoFactorOn}</div>{/if}
-                {#if tokenCounts[String(u.id)]}<div class="admin-faint">{t.tokens(tokenCounts[String(u.id)] ?? 0)}</div>{/if}
-              </td>
-              <td class="admin-muted nowrap">{admin.formatDate(u.lastLoginAt) || t.never}</td>
-              <td>
-                <div class="admin-actions" role="group" aria-label={t.actions(u.username)}>
-                  <button type="button" class="admin-btn" onclick={() => openDialog('edit', u)}>{t.edit}</button>
-                  {#if u.source === 'local'}
-                    <button type="button" class="admin-btn" onclick={() => openDialog('password', u)}>{t.resetPassword}</button>
-                  {/if}
-                  <button type="button" class="admin-btn" onclick={() => endSessions(u)}>{t.endSessions}</button>
-                  {#if tokenCounts[String(u.id)]}
-                    <button type="button" class="admin-btn" onclick={() => revokeTokens(u)}>{t.revokeTokens}</button>
-                  {/if}
-                  {#if u.twoFactor}
-                    <button type="button" class="admin-btn" onclick={() => disableTwoFactor(u)}>{t.disableTwoFactor}</button>
-                  {/if}
-                  {#if !me}
-                    <button type="button" class="admin-btn" onclick={() => toggleDisabled(u)}>{u.disabled ? t.enable : t.disable}</button>
-                    <button type="button" class="admin-btn danger" onclick={() => openDialog('delete', u)}>{t.deleteUser}</button>
-                  {/if}
-                </div>
-              </td>
+              <td class="admin-muted">{u.role === 'admin' ? t.roleAdmin : me ? t.you : ''}</td>
+              <td class="admin-muted nowrap when">{admin.formatDate(u.lastLoginAt) || t.never}</td>
             </tr>
           {/each}
         </tbody>
@@ -297,24 +331,100 @@
   .check input {
     accent-color: var(--accent);
   }
+  tr {
+    position: relative;
+  }
   .person {
     display: flex;
     align-items: center;
     gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* The whole row chooses the account. */
+  .person::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .person strong {
+    font-weight: 500;
+  }
+  tr:hover .person strong {
+    color: var(--accent);
+  }
+  @media (max-width: 760px) {
+    .when {
+      display: none;
+    }
+  }
+  .picked .person strong {
+    font-weight: 650;
+  }
+  .off {
+    color: var(--text-faint);
+    font-size: var(--text-xs);
+  }
+  .head {
+    flex-wrap: nowrap;
+    cursor: default;
+  }
+  .head:hover {
+    background: none;
+  }
+  .close {
+    min-width: 24px;
+    height: 24px;
+    margin-left: auto;
+    padding: 0;
+  }
+  dl {
+    margin: 4px 0 18px;
+    padding: 0 24px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  dt {
+    margin-top: 10px;
+    color: var(--text-faint);
+    font-size: 12.5px;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .do {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0 24px 24px;
+  }
+  .do button {
+    padding: 3px 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .do button:hover {
+    text-decoration: underline;
+  }
+  .do .danger {
+    color: var(--err);
+  }
+  :global(.wired) dl,
+  :global(.wired) .do {
+    padding-left: 54px;
   }
   .error {
     margin-top: 10px !important;
     color: var(--err) !important;
-  }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  strong + :global(.admin-pill) {
-    margin-left: 6px;
   }
 </style>

@@ -61,7 +61,7 @@
     searchTag: (tag) => app.openSearch(`#${tag}`),
     openSynapse: (target) => void app.openSynapse(target, false, session.path),
     resolve: (target) => app.resolveSynapse(target, false, session.path),
-    setText: (on) => (settings.propertiesText = on),
+    setText: (on) => (session.propertiesText = on),
     addingChanged: (on) => handle?.setPropertiesAdding(on),
   })
 
@@ -72,7 +72,7 @@
       app.toast(strings.properties.unreadable, 'info')
       return
     }
-    settings.propertiesText = false
+    session.propertiesText = false
     propsModel.startAdding()
     handle?.view.scrollDOM.scrollTo({ top: 0 })
   }
@@ -95,7 +95,7 @@
     if (!empty) items.push({ label: m.copy, icon: 'copy', action: () => void clipboard('copy') })
     items.push({ label: m.paste, icon: 'paste', separator: empty, action: () => void clipboard('paste') })
     items.push({ label: m.addProperty, icon: 'plus', separator: true, action: addProperty })
-    items.push({ label: m.cheatSheet, icon: 'book', separator: true, action: () => router.goTutorials('markdown') })
+    if (app.tutorials) items.push({ label: m.cheatSheet, icon: 'book', separator: true, action: () => router.goTutorials('markdown') })
     return items
   })
 
@@ -103,7 +103,7 @@
     if (!host) return
     const s = session
     propsModel.readOnly = s.readOnly
-    propsModel.asText = settings.propertiesText
+    propsModel.asText = session.propertiesText
     propsModel.fm = readFrontMatter(s.content)
     const editor = createEditor(host, {
       doc: s.content,
@@ -111,12 +111,13 @@
       livePreview: settings.livePreview,
       readOnly: s.readOnly,
       label: strings.note.contentLabel(displayName(s.path)),
-      placeholder: strings.note.placeholder,
+      placeholder: s.draft ? strings.daily.placeholder : strings.note.placeholder,
       host: {
         resolve: (target, markdown) => app.resolveSynapse(target, markdown, s.path),
         open: (target, markdown) => void app.openSynapse(target, markdown, s.path),
         resolveFile: (target, markdown) => app.resolveFile(target, markdown, s.path),
-        openFile: (path) => void app.navigate(path),
+        showDrawing: (path) => app.showLarge(path),
+        editDrawing: (path) => void app.navigate(path),
         fileVersion: (path) => app.entries.find((e) => e.path === path)?.mtime,
       },
       notes: () => app.notePaths,
@@ -128,6 +129,10 @@
         editorStatus.line = line
         editorStatus.col = col
       },
+      onSuggestion: (path, pos) => {
+        const now = s.suggestion
+        if (path === null ? now !== null : now?.path !== path || now.pos !== pos) s.suggestion = path === null ? null : { path, pos }
+      },
       onVimMode: (mode) => (editorStatus.vimMode = mode),
       onFiles: (files, pos) => void embedFiles(files, pos),
       onContextMenu: (x, y) => (menu = { x, y }),
@@ -138,17 +143,17 @@
         },
         changed: (fm) => (propsModel.fm = fm),
       },
-      propertiesText: settings.propertiesText,
+      propertiesText: session.propertiesText,
       comments: {
         label: strings.comments.add,
         comment: (from, to) => {
           comments.draft = makeAnchor(editor.view.state.doc.toString(), from, to)
           comments.draftFocus++
-          app.commentsOpen = true
+          app.showComments()
         },
         focus: (id) => {
           comments.active = id
-          app.commentsOpen = true
+          app.showComments()
         },
       },
     })
@@ -225,8 +230,8 @@
   })
 
   $effect(() => {
-    propsModel.asText = settings.propertiesText
-    handle?.setPropertiesText(settings.propertiesText)
+    propsModel.asText = session.propertiesText
+    handle?.setPropertiesText(session.propertiesText)
   })
 
   // The title above the text; editing it renames the note (editors only).
@@ -234,7 +239,7 @@
     const path = session.path
     handle?.setTitle({
       title: displayName(path),
-      editable: !session.readOnly && app.can.organize,
+      editable: !session.readOnly && !session.draft && app.can.organize,
       label: strings.note.titleLabel,
       rename: (title) => app.rename(path, title),
     })
@@ -260,7 +265,7 @@
   /** Uploads pasted or dropped files next to the note and embeds them. */
   async function embedFiles(files: File[], pos: number) {
     const s = session
-    if (s.readOnly) return
+    if (s.readOnly || (s.draft && !(await s.begin()))) return
     if (files.some((f) => f.size > 2 << 20)) app.toast(strings.files.uploading(files.length), 'info')
     const stored = await app.upload(files, dirname(s.path), (f) => (generic(f) ? pastedName(f.type) : f.name))
     if (stored.length === 0 || !handle || app.note !== s) return
@@ -279,7 +284,6 @@
 <div
   class="editor-host note-surface"
   class:serif={settings.noteFont === 'serif'}
-  class:readable={settings.readableWidth}
   bind:this={host}
 ></div>
 

@@ -78,6 +78,8 @@ export interface Me {
   mail?: boolean
   /** The version of dendronotes. */
   version?: string
+  /** The app offers its tutorials (the admins may switch them off). */
+  tutorials?: boolean
 }
 
 export type { ShareRole, SomaRole } from '../roles'

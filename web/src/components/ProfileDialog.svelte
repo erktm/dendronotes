@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { closeOnBackdrop } from '../lib/actions'
+  import Avatar from './Avatar.svelte'
   import Icon from './Icon.svelte'
   import AvatarEditor from './AvatarEditor.svelte'
   import TokensSection from './TokensSection.svelte'
@@ -7,6 +9,7 @@
   import { app } from '../lib/state/app.svelte'
   import * as api from '../lib/api/soma'
   import { errorMessage } from '../lib/errors'
+  import { PROFILE_ICONS, profilePages, type ProfilePage } from '../lib/profilePages'
   import { strings } from '../lib/strings'
 
   let dialog: HTMLDialogElement | undefined = $state()
@@ -20,15 +23,22 @@
 
   $effect(() => {
     if (!dialog) return
-    if (app.profileOpen && !dialog.open) {
+    if (app.profilePage && !dialog.open) {
       displayName = app.user?.displayName ?? ''
       email = app.user?.email ?? ''
       current = next = repeat = pwError = ''
       dialog.showModal()
-    } else if (!app.profileOpen && dialog.open) dialog.close()
+      void tick().then(() => dialog?.querySelector<HTMLElement>('nav [aria-current]')?.focus())
+    } else if (!app.profilePage && dialog.open) dialog.close()
   })
 
-  const local = $derived(app.user?.source === 'local')
+  const pages = $derived(app.user ? profilePages(app.user, app.mailEnabled) : [])
+  // The last page stays while the dialog closes.
+  let page = $state<ProfilePage>('account')
+  $effect(() => {
+    if (app.profilePage) page = app.profilePage
+  })
+  const name = $derived(app.user ? app.user.displayName || app.user.username : '')
   // Name and e-mail of single sign-on and directory accounts come from there.
   const managed = $derived(app.user?.source === 'oidc' || app.user?.source === 'ldap')
 
@@ -82,17 +92,34 @@
   }
 </script>
 
-<dialog bind:this={dialog} use:closeOnBackdrop aria-labelledby="profile-title" onclose={() => (app.profileOpen = false)}>
-  <header>
-    <h2 id="profile-title">{strings.profile.title}</h2>
-    <button type="button" class="icon-btn" aria-label={strings.profile.close} onclick={() => (app.profileOpen = false)}>
-      <Icon name="close" size={18} />
-    </button>
-  </header>
-
+<dialog bind:this={dialog} use:closeOnBackdrop aria-labelledby="profile-title" onclose={() => (app.profilePage = null)}>
   {#if app.user}
-    <AvatarEditor user={app.user} />
-    <form class="section" onsubmit={saveProfile}>
+    <nav aria-label={strings.profile.title}>
+      <div class="me">
+        <Avatar id={app.user.id} {name} avatar={app.user.avatar} size={36} />
+        <span class="names">
+          <strong>{name}</strong>
+          <span class="muted">{app.user.username}</span>
+        </span>
+      </div>
+      {#each pages as p (p)}
+        <button type="button" class="r" class:on={page === p} aria-current={page === p ? 'page' : undefined} aria-label={strings.profile.pages[p]} title={strings.profile.pages[p]} onclick={() => (app.profilePage = p)}>
+          <Icon name={PROFILE_ICONS[p]} size={16} />
+          <span class="r-name">{strings.profile.pages[p]}</span>
+        </button>
+      {/each}
+    </nav>
+    <div class="content">
+    <header>
+      <h2 id="profile-title">{strings.profile.pages[page]}</h2>
+      <button type="button" class="icon-btn" aria-label={strings.profile.close} onclick={() => (app.profilePage = null)}>
+        <Icon name="close" size={18} />
+      </button>
+    </header>
+    <!-- The pages stay while the dialog is open: a new token or recovery codes
+         are shown only once. -->
+    <div hidden={page !== 'picture'}><AvatarEditor user={app.user} /></div>
+    <form class="section" hidden={page !== 'account'} onsubmit={saveProfile}>
       <p class="who">
         <strong>{app.user.username}</strong>
         <span class="muted">{strings.profile.signsInVia(strings.profile.sources[app.user.source] ?? app.user.source)}</span>
@@ -111,8 +138,7 @@
     </form>
 
     {#if app.mailEnabled}
-      <div class="section" role="group" aria-labelledby="mail-title">
-        <h3 id="mail-title">{strings.profile.mailTitle}</h3>
+      <div class="section" role="group" aria-label={strings.profile.pages.mail} hidden={page !== 'mail'}>
         {#if !app.user.email}<p class="hint">{strings.profile.mailNoAddress}</p>{/if}
         <label class="check">
           <input
@@ -155,7 +181,8 @@
       </div>
     {/if}
 
-    {#if local}
+    {#if pages.includes('security')}
+    <div hidden={page !== 'security'}>
       <form class="section" onsubmit={changePassword}>
         <h3>{strings.profile.passwordTitle}</h3>
         <label for="pw-current">{strings.profile.current}</label>
@@ -170,18 +197,22 @@
           <button type="submit" class="primary" disabled={busy || !current || next.length < 10}>{strings.profile.change}</button>
         </div>
       </form>
+      {#if app.profilePage}<TwoFactorSection />{/if}
+    </div>
     {/if}
-    {#if local && app.profileOpen}<TwoFactorSection />{/if}
-    {#if app.profileOpen}<TokensSection />{/if}
+    {#if app.profilePage}
+      <div hidden={page !== 'tokens'}><TokensSection /></div>
+    {/if}
+    </div>
   {/if}
 </dialog>
 
 <style>
   dialog {
-    width: min(92vw, 460px);
-    max-height: 90vh;
+    width: min(94vw, 720px);
+    height: min(88vh, 620px);
     padding: 0;
-    overflow: auto;
+    overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 14px;
     background: var(--bg-raised);
@@ -191,12 +222,81 @@
   dialog::backdrop {
     background: var(--scrim);
   }
-  header {
+  dialog[open] {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+  [hidden] {
+    display: none !important;
+  }
+  nav {
+    padding: 18px 0;
+    overflow: auto;
+    border-right: 1px solid var(--line);
+    background: var(--bg-sunken);
+  }
+  .me {
     display: flex;
     align-items: center;
+    gap: 10px;
+    margin: 0 20px 16px;
+  }
+  .names {
+    display: grid;
+    min-width: 0;
+  }
+  .names > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .names strong {
+    font-size: var(--text-sm);
+  }
+  nav .r {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-height: 34px;
+  }
+  .content {
+    overflow: auto;
+  }
+  header {
+    display: flex;
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    align-items: center;
     justify-content: space-between;
-    padding: 16px 16px 16px 20px;
-    border-bottom: 1px solid var(--line);
+    padding: 14px 14px 10px 20px;
+    background: var(--bg-raised);
+  }
+  /* Phones: the pages are a row of icons, the open one with its name below. */
+  @media (max-width: 640px) {
+    dialog[open] {
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
+    }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .me {
+      display: none;
+    }
+    nav .r {
+      flex: none;
+      justify-content: center;
+      width: 48px;
+      height: 40px;
+      margin: 0;
+    }
+    nav .r-name {
+      display: none;
+    }
   }
   h2 {
     font-size: var(--text-lg);
@@ -204,10 +304,8 @@
   }
   h3 {
     margin: 0 0 4px;
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--text-muted);
   }
   .icon-btn {

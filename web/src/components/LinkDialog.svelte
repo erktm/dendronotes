@@ -205,10 +205,8 @@
   }
   h3 {
     margin: 0 0 4px;
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--text-muted);
   }
   .section {

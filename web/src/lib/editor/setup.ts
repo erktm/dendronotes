@@ -1,6 +1,6 @@
 // Builds the CodeMirror editor for a note.
 
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus, selectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { indentOnInput, syntaxHighlighting } from '@codemirror/language'
@@ -42,6 +42,8 @@ export interface EditorOptions {
   /** The selection moved (also when the document changed). */
   onSelection: (view: EditorView) => void
   onCursor: (line: number, col: number) => void
+  /** The note chosen in the list opened by typing [[ (null: none, or the list is closed). */
+  onSuggestion?: (path: string | null, pos: number) => void
   onVimMode: (mode: string | null) => void
   /** Files pasted or dropped into the editor at a position. */
   onFiles: (files: File[], pos: number) => void
@@ -142,6 +144,11 @@ function headingCompletion(o: EditorOptions) {
   }
 }
 
+/** A suggestion that names a note. */
+interface NoteCompletion extends Completion {
+  note?: string
+}
+
 function synapseCompletion(notes: () => readonly string[], embeddable?: () => readonly string[]) {
   return (ctx: CompletionContext): CompletionResult | null => {
     const before = ctx.matchBefore(/\[\[[^[\]\n|#]*$/)
@@ -159,11 +166,11 @@ function synapseCompletion(notes: () => readonly string[], embeddable?: () => re
       const key = displayName(p).toLowerCase()
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }
-    const options = list.map((path) => {
+    const options: NoteCompletion[] = list.map((path) => {
       const name = displayName(path)
       // Names that occur more than once are written with their path.
       const insert = counts.get(name.toLowerCase()) === 1 ? name : path.replace(/\.md$/i, '')
-      return { label: name, detail: dirname(path) || undefined, apply: apply(insert) }
+      return { label: name, detail: dirname(path) || undefined, apply: apply(insert), note: path }
     })
     // After "![[" drawings and images can be embedded too, by their file name.
     const embed = before.from > 0 && ctx.state.sliceDoc(before.from - 1, before.from) === '!'
@@ -255,6 +262,10 @@ export function createEditor(parent: HTMLElement, o: EditorOptions): EditorHandl
         const head = u.state.selection.main.head
         const line = u.state.doc.lineAt(head)
         o.onCursor(line.number, head - line.from + 1)
+      }
+      if (o.onSuggestion) {
+        const chosen: NoteCompletion | null = completionStatus(u.state) === 'active' ? selectedCompletion(u.state) : null
+        o.onSuggestion(chosen?.note ?? null, u.state.selection.main.head)
       }
     }),
   ]

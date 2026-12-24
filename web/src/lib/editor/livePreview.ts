@@ -16,7 +16,8 @@ import { isNoteTarget, splitWikiTarget } from '../synapses'
 import { fileKind, fileURL, versionedFileURL } from '../files'
 import { isNote } from '../paths'
 import { strings } from '../strings'
-import { isDrawingPath } from '../drawing/paths'
+import { drawingTitle, isDrawingPath } from '../drawing/paths'
+import { pencil } from '../drawing/pencil'
 import { drawDiagram, isDiagramInfo } from '../diagrams'
 import { dueDates, dueKind, dueText, localDay } from '../tasks'
 
@@ -27,7 +28,9 @@ export interface SynapseHost {
   /** Resolves an attachment (image, PDF …) to a soma path. */
   resolveFile(target: string, markdown: boolean): string | null
   /** Opens a file of the soma (a drawing in its editor). */
-  openFile?(path: string): void
+  showDrawing?(path: string): void
+  /** Opens a drawing for editing; missing for people who may not. */
+  editDrawing?(path: string): void
   /** The version of a file (its mtime), so embeds load a changed file again. */
   fileVersion?(path: string): number | undefined
 }
@@ -155,8 +158,8 @@ class ImageWidget extends WidgetType {
 }
 
 /**
- * An embedded drawing, drawn from its scene. A click opens the editor; the
- * handle at the corner sets the width written after the pipe.
+ * An embedded drawing, drawn from its scene. A click shows it large, the
+ * pencil edits it; the handle at the corner sets the width written after the pipe.
  */
 class DrawingWidget extends WidgetType {
   constructor(
@@ -174,7 +177,7 @@ class DrawingWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const host = document.createElement('span')
     host.className = 'cm-drawing drawing-embed'
-    host.title = strings.drawing.openDrawing(this.label)
+    host.title = strings.drawing.showLarge(drawingTitle(this.path))
     const img = document.createElement('img')
     img.src = versionedFileURL(this.path, this.version)
     img.alt = this.label
@@ -190,8 +193,10 @@ class DrawingWidget extends WidgetType {
         resized = false
         return
       }
-      view.state.facet(synapseHost)?.openFile?.(this.path)
+      view.state.facet(synapseHost)?.showDrawing?.(this.path)
     })
+    const edit = view.state.facet(synapseHost)?.editDrawing
+    if (edit && !view.state.readOnly) host.append(pencil(() => edit(this.path)))
     if (this.resizable) host.append(this.handle(view, host, () => (resized = true)))
     return host
   }

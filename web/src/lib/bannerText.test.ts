@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { bannerHTML } from './bannerText'
+import { bannerHTML, paragraphs } from './bannerText'
+import catalog from './testdata/broadcast.json'
 
 describe('banner texts', () => {
   it('render short Markdown', () => {
@@ -46,5 +47,49 @@ describe('banner texts', () => {
       // Markup in the text stays text.
       expect(html).not.toMatch(/<(script|img|svg|iframe|h1|blockquote|ul)/i)
     }
+  })
+})
+
+describe('texts of broadcasts', () => {
+  // The preview shows what the e-mail says: the server runs the same cases
+  // (internal/mail/markup_test.go).
+  interface Span {
+    text: string
+    bold?: boolean
+    italic?: boolean
+    strike?: boolean
+    code?: boolean
+    url?: string
+  }
+  const looks = { STRONG: 'bold', EM: 'italic', S: 'strike', CODE: 'code' } as const
+
+  function lines(html: string): Span[][] {
+    const root = document.createElement('p')
+    root.innerHTML = html
+    const out: Span[][] = [[]]
+    const walk = (node: Node, look: Omit<Span, 'text'>) => {
+      for (const child of node.childNodes) {
+        if (child.nodeName === 'BR') out.push([])
+        else if (child.nodeType === 3) {
+          const text = child.textContent!.replace(/^\n/, '')
+          const line = out.at(-1)!
+          const last = line.at(-1)
+          const span = { text, ...look }
+          if (last && JSON.stringify({ ...last, text: '' }) === JSON.stringify({ ...span, text: '' })) last.text += text
+          else if (text) line.push(span)
+        } else {
+          const el = child as Element
+          const key = looks[el.nodeName as keyof typeof looks]
+          const href = el.getAttribute('href')
+          walk(el, { ...look, ...(key ? { [key]: true } : {}), ...(href ? { url: href } : {}) })
+        }
+      }
+    }
+    walk(root, {})
+    return out
+  }
+
+  it.each(catalog as { name: string; src: string; want: Span[][][] }[])('$name', ({ src, want }) => {
+    expect(paragraphs(src).map((p) => lines(bannerHTML(p)))).toEqual(want)
   })
 })
