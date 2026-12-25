@@ -44,6 +44,16 @@ export function followTouch(root: HTMLElement = document.documentElement): () =>
   return () => listen.abort()
 }
 
+/**
+ * Takes the focus out of the text before a finger opens a dialog over it.
+ * Closing gives the focus back to where it was, and in a text that would
+ * bring up the keyboard of the phone. With a mouse the focus stays.
+ */
+export function leaveText(root: HTMLElement = document.documentElement): void {
+  const at = root.ownerDocument.activeElement
+  if (root.hasAttribute('data-touch') && at instanceof HTMLElement) at.blur()
+}
+
 /** Milliseconds a finger rests for the menu, and how far it may move meanwhile. */
 const PRESS = 500
 const WOBBLE = 8

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { followTouch, longPress } from './actions'
+import { followTouch, leaveText, longPress } from './actions'
 
 describe('followTouch', () => {
   it('knows a finger from the mouse, and the first key ends it', () => {
@@ -17,6 +17,21 @@ describe('followTouch', () => {
     stop()
     down('touch')
     expect(root.hasAttribute('data-touch')).toBe(false)
+  })
+})
+
+describe('leaveText', () => {
+  it('takes the focus out of a text for a finger, not for the mouse', () => {
+    const root = document.documentElement
+    const text = document.body.appendChild(document.createElement('textarea'))
+    text.focus()
+    leaveText()
+    expect(document.activeElement).toBe(text)
+    root.setAttribute('data-touch', '')
+    leaveText()
+    expect(document.activeElement).toBe(document.body)
+    root.removeAttribute('data-touch')
+    text.remove()
   })
 })
 

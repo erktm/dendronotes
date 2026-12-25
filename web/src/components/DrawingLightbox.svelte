@@ -3,6 +3,7 @@
   // around it but its name and the way out. A click looks closer, dragging
   // moves it, the wheel or two fingers zoom; a click beside it closes.
   import Icon from './Icon.svelte'
+  import { leaveText } from '../lib/actions'
   import { app } from '../lib/state/app.svelte'
   import { versionedFileURL } from '../lib/files'
   import { loadScene, sceneSVG } from '../lib/drawing/embed'
@@ -28,7 +29,9 @@
   const closer = $derived(!!look && !!box && isCloser(look, box, win))
 
   $effect(() => {
-    if (dialog && !dialog.open) dialog.showModal()
+    if (!dialog || dialog.open) return
+    leaveText()
+    dialog.showModal()
   })
 
   // Drawn again when someone changes it meanwhile.
@@ -217,6 +220,10 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     animation: appear 0.16s ease-out;
+  }
+  /* Safari shows it below its address bar, where the dialog does not reach. */
+  dialog::backdrop {
+    background: var(--bg);
   }
   @keyframes appear {
     from {
