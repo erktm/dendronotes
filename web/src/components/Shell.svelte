@@ -238,6 +238,8 @@
   $effect(() => {
     const page = layout.page
     const phone = layout.phone
+    // A column that comes later moves the others: Safari then stays where it was.
+    void showLeft
     void showRight
     if (!phone || !root) {
       settled = null
@@ -249,8 +251,8 @@
       if (app.note?.status !== 'loading') layout.show('main')
       return
     }
-    // The first time at once, then the columns slide.
-    if (Math.abs(root.scrollLeft - to) > 2) root.scrollTo({ left: to, behavior: settled === null ? 'instant' : 'smooth' })
+    // The columns slide to another page; the open one is put in its place at once.
+    if (Math.abs(root.scrollLeft - to) > 2) root.scrollTo({ left: to, behavior: settled === null || settled === page ? 'instant' : 'smooth' })
     settled = page
   })
 
