@@ -50,6 +50,11 @@ as a soma.
   can walk through a soma from synapse to synapse. A note that does not exist yet reads "not
   written yet"; a click creates it. Where there is no room for three columns, both lists stand on
   the left.
+- **Room for the note.** Drag the line between a column and the note to make the column wider or
+  narrower; a double-click gives it its usual width back. The small arrow beside "leads here" or
+  "leads to" puts that list away, and so does pulling it together as far as it goes. The arrow
+  that stays at the edge brings it back. Widths and lists are kept in this browser. On a phone
+  each column has a page of its own instead.
 - **Below the note** stands where it is: soma, folders, name. On the right are the others in the
   note, the number of words and whether everything is saved. The arrows at the top go back and
   forth along the way you came.
@@ -297,6 +302,13 @@ tool it is an ordinary attachment.
 - **In a note** drawings show in place. A click shows one large: it fills the window. There a
   click looks closer and the next one goes back, dragging moves the drawing, and the wheel or two
   fingers zoom. Escape, the cross or a click beside the drawing closes it, on phones "back" too.
+- **Room to draw.** In the drawing editor the canvas has the whole window beside the files. The
+  notes that show the drawing ("leads here") are put away there until the arrow at the left edge
+  brings them; this is kept apart from the lists beside a note.
+- **Full screen.** The button with the two arrows at the top right, next to the zoom, leaves only
+  the drawing and its tools on the screen. The same button, Escape or "Done" ends it. Escape does
+  so even while something is selected; a click beside the shapes drops the selection. Browsers on
+  iPhones do not hand over the whole screen: there the drawing fills the page.
 - **Editing from a note**: the pencil at the corner of the drawing (with the mouse over it) or in
   the large view opens the drawing; "Done" goes back to the note. While you write, the handle at
   the lower corner sets the width (`|600`).
@@ -310,10 +322,14 @@ tool it is an ordinary attachment.
 The tools stand in a bar at the bottom of the canvas: rectangles, ellipses, diamonds, lines and
 arrows, a pen, text, frames and icons. The button next to the diamond opens more shapes: triangle,
 hexagon, parallelogram, cylinder, star and cloud (triangles and parallelograms can be flipped in
-the properties). Double-click a shape to write in it. The properties in the right column set the
-text to the left, center or right and to the top, middle or bottom of the shape; it stays inside
-the outline of round and slanted shapes too. Colors come from fixed slots that suit every color of
-the app, light and dark; strokes can be switched to a sketchy look per drawing.
+the properties). Double-click a shape to write in it.
+
+The **properties** lie at the right of the canvas while there is something to set: with a shape
+selected, or with a tool that draws. The last button of the bar puts them away and brings them
+back, also with nothing selected (on phones they come only with it). They set the text to the
+left, center or right and to the top, middle or bottom of the shape; it stays inside the outline
+of round and slanted shapes too. Colors come from fixed slots that suit every color of the app,
+light and dark; strokes can be switched to a sketchy look per drawing.
 
 ### Lines and arrows
 
@@ -699,5 +715,6 @@ minutes without you. Where the system asks for reduced motion, you see a still p
 | ⌥W, ⌥V, ⌥S | Align top edges, middles, bottom edges |
 | ⌥⇧H, ⌥⇧V | Distribute horizontally, vertically |
 | ⇧1, ⌘ + scroll or pinch | Fit the drawing; zoom |
+| Escape | Put the tool back, drop the selection; leave the full screen |
 
 On Windows and Linux, Ctrl takes the place of ⌘ and Alt the place of ⌥.

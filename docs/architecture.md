@@ -209,6 +209,10 @@ change, guarded by the ETag, and asks before replacing someone else's version.
   drawings and the Admin Area what there is to choose from and the details. The lines between the
   columns are one SVG over them (`Wires.svelte`, geometry in `lib/wires.ts`), measured from where the
   rows and the synapses in the text stand.
+- **Widths** of the columns, and which lists beside a note or a drawing are put away, are the
+  reader's own (`lib/columns.ts`, kept in `localStorage`); the view in the middle always keeps the
+  larger part. An open drawing starts without its list, and with the Fullscreen API it gets the
+  whole screen (`layout.full`); where a browser has none, it fills the window.
 - **Opening a note** changes everything in one step: the note on screen stays until the next one
   has loaded. A daily note that does not exist yet is a draft (`NoteSession.draft`) and becomes a
   file with the first change.
