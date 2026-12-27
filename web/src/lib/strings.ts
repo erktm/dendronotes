@@ -1244,6 +1244,11 @@ export const strings = {
       tutorials: { left: 'Topics', main: 'Tutorial', right: '' },
     },
     closeDetail: 'Close',
+    /** The lists beside a note can be put away, and every column moved. */
+    show: (names: string[]) => `Show ${names.map((n) => `“${n}”`).join(' and ')}`,
+    hide: (names: string[]) => `Hide ${names.map((n) => `“${n}”`).join(' and ')}`,
+    width: (name: string) => `Width of “${name}”`,
+    widthHint: 'Drag to change the width, double-click to reset it',
   },
 
   tasks: {
@@ -1495,6 +1500,8 @@ export const strings = {
     zoomOut: 'Zoom out',
     zoomReset: 'Zoom to 100 %',
     zoomFit: 'Fit the drawing (⇧1)',
+    full: 'Full screen',
+    leaveFull: 'Leave full screen (Esc)',
     zoom: (percent: number) => `${percent} %`,
     properties: 'Properties',
     stroke: 'Line',

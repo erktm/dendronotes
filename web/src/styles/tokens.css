@@ -42,8 +42,6 @@
 
   /* The three columns (styles/columns.css) and the bars above and below them. */
   --sidebar-width: 240px;
-  --left-width: 280px;
-  --right-width: 320px;
   --toolbar-height: 52px;
   /* The line at the bottom, below the files and below the text: one height, so
      it runs through. Taller for fingers (styles/columns.css). */

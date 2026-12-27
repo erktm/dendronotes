@@ -2,6 +2,7 @@
  * The three columns of the app: what leads to the view, the view itself and
  * where it leads (components/Shell.svelte). The lists on both sides share
  * their look here; the lines between the columns are components/Wires.svelte.
+ * Their widths come from lib/state/layout.svelte.ts and can be moved.
  */
 
 .columns {
@@ -142,8 +143,8 @@
   line-height: 22px;
 }
 
-/* With all three columns the toolbar lies over them. */
-.wired > :is(.col-left, .col-right) {
+/* With all three columns, and beside a drawing, the toolbar lies over them. */
+.over > .columns > :is(.col-left, .col-right) {
   padding-top: var(--toolbar-height);
 }
 .wired > .col-main.below-toolbar {

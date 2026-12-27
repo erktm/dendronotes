@@ -9,8 +9,9 @@
 
 <script lang="ts">
   // The drawing editor: a canvas of SVG built from the scene (lib/drawing),
-  // tools in a capsule at the bottom, properties on the right. Pointer events work for
-  // mouse, pen and touch; two fingers move and zoom the canvas.
+  // tools in a capsule at the bottom, properties in a card on the right that comes
+  // when there is something to set. Pointer events work for mouse, pen and touch;
+  // two fingers move and zoom the canvas.
   import { onDestroy, onMount, tick } from 'svelte'
   import Icon, { type IconName } from './Icon.svelte'
   import EmptyState from './EmptyState.svelte'
@@ -89,6 +90,7 @@
   import { keysOf, restyle, styleOf, type StyleKey } from '../lib/drawing/style'
   import { drawingTitle } from '../lib/drawing/paths'
   import { app } from '../lib/state/app.svelte'
+  import { layout } from '../lib/state/layout.svelte'
   import { cssVars, focusOnMount } from '../lib/actions'
   import { errorMessage } from '../lib/errors'
   import { ApiError } from '../lib/api/client'
@@ -134,7 +136,10 @@
   const isMoreShape = (t: Tool): t is MoreShape => (MORE_SHAPES as readonly string[]).includes(t)
   let shapesOpen = $state(false)
   let moreShape = $state<MoreShape>('triangle')
-  let propsOpen = $state(typeof window === 'undefined' || window.innerWidth > 760)
+  /** The properties were opened with nothing selected: they stay then … */
+  let propsPinned = $state(false)
+  /** … or put away: they stay away. */
+  let propsAway = $state(false)
   let pan = $state({ x: 40, y: 40 })
   let zoom = $state(1)
   let marquee = $state.raw<Box | null>(null)
@@ -329,6 +334,22 @@
     }
     return new Set(probe[tool] ?? [])
   })
+  /** There is something to set: for what is selected, or for what the tool draws next. */
+  const hasProps = $derived(selection.length > 0 || panelKeys.size > 0)
+  // On a phone they take room from the canvas, so they only come when asked for.
+  const propsShown = $derived(mayEdit && !iconsOpen && (propsPinned || (hasProps && !propsAway && !layout.phone)))
+
+  function toggleProps() {
+    if (propsShown) {
+      propsPinned = false
+      propsAway = hasProps
+    } else {
+      iconsOpen = false
+      propsAway = false
+      propsPinned = layout.phone || !hasProps
+    }
+  }
+
   const panelStyle = $derived<Style>(single || selection[0] ? { ...style, ...styleOf(selection[0]!) } : style)
 
   function setStyle(patch: Partial<Style>) {
@@ -447,6 +468,7 @@
   }
 
   function zoomAt(sx: number, sy: number, z: number) {
+    fitted = 0
     const next = Math.min(8, Math.max(0.1, z))
     pan = { x: sx - ((sx - pan.x) * next) / zoom, y: sy - ((sy - pan.y) * next) / zoom }
     zoom = next
@@ -460,8 +482,14 @@
   /** Shows the whole drawing (not larger than maxZoom). */
   let toolbar: HTMLElement | undefined = $state()
 
+  /** The largest zoom it was fitted with, until someone moves or changes something. */
+  let fitted = 0
+  /** Room for the properties beside the drawing, with the gap to the edge. */
+  const PROPS_ROOM = 232
+
   function fitView(maxZoom = 2) {
     if (!stage) return
+    fitted = maxZoom
     const r = stageRect()
     const b = sceneBounds(scene)
     if (!b) {
@@ -471,17 +499,63 @@
     }
     // The tools float over the bottom of the canvas; the drawing stays above them.
     const height = r.height - (toolbar ? Math.max(0, r.bottom - toolbar.getBoundingClientRect().top) : 0)
-    const z = Math.min(maxZoom, Math.max(0.1, Math.min((r.width - 80) / Math.max(b.w, 1), (height - 80) / Math.max(b.h, 1))))
+    // And beside the properties, so that they cover nothing when they come.
+    const width = r.width - (mayEdit && !propsAway && !layout.phone ? PROPS_ROOM : 0)
+    const z = Math.min(maxZoom, Math.max(0.1, Math.min((width - 80) / Math.max(b.w, 1), (height - 80) / Math.max(b.h, 1))))
     zoom = z
-    pan = { x: r.width / 2 - (b.x + b.w / 2) * z, y: height / 2 - (b.y + b.h / 2) * z }
+    // In the middle, or as far to the left as that takes.
+    const left = Math.max(40, Math.min((r.width - b.w * z) / 2, width - 40 - b.w * z))
+    pan = { x: left - b.x * z, y: height / 2 - (b.y + b.h / 2) * z }
   }
+
+  // When the canvas gets larger or smaller (a column goes, the full screen), a
+  // drawing that was fitted is fitted again; otherwise its middle stays.
+  let size = { w: 0, h: 0 }
+  let wasFull = false
+
+  function allInView(): boolean {
+    const b = sceneBounds(scene)
+    if (!b) return false
+    const [x, y] = [b.x * zoom + pan.x, b.y * zoom + pan.y]
+    return x >= 0 && y >= 0 && x + b.w * zoom <= size.w && y + b.h * zoom <= size.h
+  }
+
+  function resized() {
+    // It reports once more when the canvas itself goes.
+    if (!stage) return
+    const r = stageRect()
+    if (r.width === size.w && r.height === size.h) return
+    const before = size
+    const turned = layout.full !== wasFull
+    const refit = fitted || (turned && allInView() ? 2 : 0)
+    size = { w: r.width, h: r.height }
+    if (!before.w || !r.width || doc.status !== 'ready') return
+    wasFull = layout.full
+    if (gesture || editing) return
+    if (refit) {
+      fitView(layout.full ? Math.max(refit, 2) : refit)
+      fitted = refit
+    } else {
+      pan = { x: pan.x + (r.width - before.w) / 2, y: pan.y + (r.height - before.h) / 2 }
+    }
+  }
+
+  onMount(() => {
+    if (!stage) return
+    const watch = new ResizeObserver(resized)
+    watch.observe(stage)
+    return () => watch.disconnect()
+  })
 
   onMount(() => {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const r = stageRect()
       if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, zoom * Math.exp(-e.deltaY * 0.01))
-      else pan = { x: pan.x - e.deltaX, y: pan.y - e.deltaY }
+      else {
+        fitted = 0
+        pan = { x: pan.x - e.deltaX, y: pan.y - e.deltaY }
+      }
     }
     stage?.addEventListener('wheel', onWheel, { passive: false })
     return () => stage?.removeEventListener('wheel', onWheel)
@@ -534,6 +608,7 @@
 
   function down(e: PointerEvent) {
     if (editing) finishText()
+    fitted = 0
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     svg?.setPointerCapture(e.pointerId)
     hover = null
@@ -1321,7 +1396,10 @@
       else if (iconsOpen) iconsOpen = false
       else if (tool !== 'select') tool = 'select'
       else if (scope) leaveGroup()
-      else selected = new Set()
+      else if (selected.size) selected = new Set()
+      // Nothing left to undo here: then it is for the window (leaving the full screen).
+      else return
+      e.preventDefault()
       return
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1597,7 +1675,7 @@
             <Icon name="redo" size={19} />
           </button>
           <span class="sep"></span>
-          <button type="button" class="tool" class:on={propsOpen} title={s.properties} aria-label={s.properties} aria-pressed={propsOpen} onclick={() => (propsOpen = !propsOpen)}>
+          <button type="button" class="tool" class:on={propsShown} title={s.properties} aria-label={s.properties} aria-pressed={propsShown} onclick={toggleProps}>
             <Icon name="panel" size={19} />
           </button>
         {/if}
@@ -1709,13 +1787,14 @@
           <button type="button" class="pct" title={s.zoomReset} aria-label={s.zoomReset} onclick={() => zoomBy(1 / zoom)}>{s.zoom(Math.round(zoom * 100))}</button>
           <button type="button" title={s.zoomIn} aria-label={s.zoomIn} onclick={() => zoomBy(1.2)}><Icon name="zoom-in" size={17} /></button>
           <button type="button" title={s.zoomFit} aria-label={s.zoomFit} onclick={() => fitView()}><Icon name="fit" size={17} /></button>
+          <button type="button" title={layout.full ? s.leaveFull : s.full} aria-label={layout.full ? s.leaveFull : s.full} onclick={() => void layout.showFull(!layout.full)}><Icon name={layout.full ? 'shrink' : 'expand'} size={17} /></button>
         </div>
       </div>
 
-      <!-- One panel at a time, so the canvas keeps its room. -->
+      <!-- One card at a time, so the canvas keeps its room. -->
       {#if mayEdit && iconsOpen}
         <IconLibrary onpick={insertPicture} onbuiltin={insertIcon} onclose={() => (iconsOpen = false)} />
-      {:else if mayEdit && propsOpen}
+      {:else if propsShown}
         <DrawingProps
           style={panelStyle}
           keys={panelKeys}
@@ -1757,20 +1836,39 @@
 {/if}
 
 <style>
-  /* The canvas with its header, and the properties as the right column. */
+  /* The canvas has all the room; the tools and the properties float over it. */
   .drawing-editor {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     height: 100%;
     min-height: 0;
   }
   .workspace {
     display: contents;
   }
-  .workspace > :global(aside) {
-    grid-row: 1 / 3;
-    grid-column: 2;
+  @media (min-width: 761px) {
+    /* Below the zoom, and above the tools when it is long. */
+    .workspace > :global(aside) {
+      z-index: 2;
+      grid-row: 2;
+      grid-column: 1;
+      align-self: start;
+      justify-self: end;
+      max-height: calc(100% - 114px);
+      margin: 40px 12px 0 0;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--bg-raised);
+      box-shadow: var(--shadow);
+      scrollbar-width: thin;
+      animation: come 0.14s ease-out;
+    }
+  }
+  @keyframes come {
+    from {
+      opacity: 0;
+    }
   }
   header {
     position: relative;
@@ -1782,7 +1880,7 @@
     align-items: center;
     gap: 2px;
     height: var(--toolbar-height);
-    padding: 0 var(--space-3) 0 var(--space-6);
+    padding: 0 var(--trail, var(--space-3)) 0 var(--header-lead, var(--space-6));
   }
   h1 {
     overflow: hidden;
@@ -2148,14 +2246,6 @@
     min-width: 52px;
     font-variant-numeric: tabular-nums;
   }
-  /* With all columns the app's search button lies over the right one. */
-  :global(.wired) .workspace > :global(aside) {
-    width: var(--right-width);
-    padding: var(--toolbar-height) 24px 24px;
-  }
-  :global(.wired) .drawing-editor:not(:has(aside)) header {
-    padding-right: 64px;
-  }
   @media (max-width: 760px) {
     .drawing-editor {
       grid-template-rows: auto minmax(0, 1fr) auto;
@@ -2171,6 +2261,9 @@
     /* Above the capsule that turns the pages. */
     .toolbar {
       margin-bottom: 70px;
+    }
+    :global(.full) .toolbar {
+      margin-bottom: 16px;
     }
   }
   /* A narrow canvas keeps the icons of the buttons only. */

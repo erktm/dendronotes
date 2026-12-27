@@ -3,7 +3,8 @@
   // and the path walked. The middle column holds the open view; the left one
   // what leads to it, the right one where it leads. components/Wires.svelte
   // draws the lines between them. Without room for three the left column
-  // carries both lists, and a phone shows one column at a time.
+  // carries both lists, and a phone shows one column at a time. The lists of
+  // a note can be put away, and an open drawing can have everything.
   import { untrack } from 'svelte'
   import LinkDialog from './LinkDialog.svelte'
   import Toolbar from './Toolbar.svelte'
@@ -13,6 +14,7 @@
   import Wires from './Wires.svelte'
   import PathBar from './PathBar.svelte'
   import Capsule from './Capsule.svelte'
+  import ColumnEdge from './ColumnEdge.svelte'
   import NoteView from './NoteView.svelte'
   import DetailsPanel from './DetailsPanel.svelte'
   import PromptDialog from './PromptDialog.svelte'
@@ -32,7 +34,8 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import QuickSwitcher from './QuickSwitcher.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
-  import { mousePlace } from '../lib/actions'
+  import { cssVars, mousePlace } from '../lib/actions'
+  import type { List } from '../lib/columns'
   import { app } from '../lib/state/app.svelte'
   import { settings } from '../lib/state/settings.svelte'
   import { router } from '../lib/router.svelte'
@@ -199,11 +202,25 @@
   const panel = $derived(after === 'comments' || after === 'details' || after === 'detail')
 
   const three = $derived(layout.wide || layout.phone)
-  // A drawing needs the room more than the list of notes that show it.
-  const showLeft = $derived(before !== null && (three || !(panel || drawing)))
-  const showRight = $derived(after !== null && (three || panel))
   /** The left column carries what belongs on the right, too. */
   const stacked = $derived(!three && !panel && after !== null)
+  // The lists beside a note or a drawing can be put away, those of other places not.
+  const showsBefore = $derived(before !== null && (before !== 'note' || layout.shows(drawing ? 'drawing' : 'in')))
+  const showsAfter = $derived(after !== null && (after !== 'note' || layout.shows('out')))
+  const full = $derived(layout.full && drawing)
+  const showLeft = $derived(!full && (stacked ? showsBefore || showsAfter : showsBefore && (three || !panel)))
+  const showRight = $derived(!full && showsAfter && (three || panel))
+  /** The lists that the button at the left or right edge shows and hides. */
+  const leftLists = $derived<List[]>(before !== 'note' || layout.phone || full ? [] : drawing ? ['drawing'] : stacked ? ['in', 'out'] : three ? ['in'] : [])
+  const rightLists = $derived<List[]>(after === 'note' && three && !layout.phone ? ['out'] : [])
+  const namesOf = (lists: List[]) => lists.map((l) => (l === 'out' ? strings.flow.leadsTo : strings.flow.leadsHere))
+  /** The toolbar lies over the columns: with all three, and over a drawing, which needs the height. */
+  const over = $derived(layout.wide || (drawing && !layout.phone))
+
+  // Leaving the drawing gives the screen back.
+  $effect(() => {
+    if (layout.full && !drawing && !app.opening) untrack(() => void layout.showFull(false))
+  })
 
   // --- Lines ----------------------------------------------------------------
 
@@ -299,7 +316,8 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) {
-      if (layout.places && !layout.docked) layout.uncover()
+      if (full) void layout.showFull(false)
+      else if (layout.places && !layout.docked) layout.uncover()
       else layout.show('main')
       return
     }
@@ -345,7 +363,13 @@
 </script>
 
 <svelte:window {onkeydown} {onbeforeunload} />
-<svelte:document {onvisibilitychange} />
+<!-- The browser ends the full screen on its own, too (Escape). -->
+<svelte:document
+  {onvisibilitychange}
+  onfullscreenchange={() => {
+    if (!document.fullscreenElement) layout.full = false
+  }}
+/>
 
 <!-- The lists beside the views load with them: the main bundle is close to its limit. -->
 {#snippet beforeView()}
@@ -387,18 +411,36 @@
   {#if what === 'comments'}<CommentsPanel {session} />{:else}<DetailsPanel {session} />{/if}
 {/snippet}
 
-<div class="shell" class:docked={layout.docked} class:over={layout.wide}>
+<!-- Puts lists beside the note away and brings them back, from the same height. -->
+{#snippet fold(side: 'left' | 'right', lists: List[], shown: boolean)}
+  {@const label = (shown ? strings.flow.hide : strings.flow.show)(namesOf(lists))}
+  <button type="button" class="fold {side}" class:shut={!shown} aria-expanded={shown} aria-label={label} title={label} onclick={() => layout.showLists(lists, !shown)}>
+    <Icon name={(side === 'left') === shown ? 'chevron-left' : 'chevron'} size={16} />
+  </button>
+{/snippet}
+
+<div class="shell" class:docked={layout.docked} class:over class:full>
   <Toolbar {openThreads} />
   {#if layout.places}
     <div class="sidebar" class:floating={!layout.docked}><Places /></div>
   {/if}
   <!-- A sidebar that covers the columns goes when they are used again. -->
-  <div class="columns" class:has-left={showLeft} class:has-right={showRight} class:wired={layout.wide} bind:this={root} inert={!!layout.sheet} {onscroll} onpointerdowncapture={() => layout.uncover()}>
+  <div
+    class="columns"
+    class:has-left={showLeft}
+    class:has-right={showRight}
+    class:wired={layout.wide}
+    bind:this={root}
+    inert={!!layout.sheet}
+    use:cssVars={{ '--left-width': `${layout.left}px`, '--right-width': `${layout.right}px` }}
+    {onscroll}
+    onpointerdowncapture={() => layout.uncover()}
+  >
     {#if showLeft}
       <div class="col col-left">
         <div class="side">
-          {@render beforeView()}
-          {#if stacked}{@render afterView()}{/if}
+          {#if showsBefore}{@render beforeView()}{/if}
+          {#if stacked && showsAfter}{@render afterView()}{/if}
         </div>
       </div>
     {/if}
@@ -442,8 +484,22 @@
         {/if}
       </div>
     {/if}
+    {#if !layout.phone}
+      {#if showLeft && before}
+        <ColumnEdge side="left" name={strings.flow.names[before].left} onclose={leftLists.length ? () => layout.showLists(leftLists, false) : undefined} />
+      {/if}
+      {#if showRight}
+        <ColumnEdge
+          side="right"
+          name={after === 'comments' ? strings.comments.title : after === 'details' ? strings.view.details : strings.flow.names[before ?? 'note'].right}
+          onclose={rightLists.length ? () => layout.showLists(rightLists, false) : undefined}
+        />
+      {/if}
+      {#if leftLists.length}{@render fold('left', leftLists, showLeft)}{/if}
+      {#if rightLists.length}{@render fold('right', rightLists, showRight)}{/if}
+    {/if}
     {#if layout.wide && root}
-      <Wires {root} title={titleOf} anchors={anchorsOf} keep={after !== 'tasks'} />
+      <Wires {root} title={titleOf} anchors={anchorsOf} keep={after !== 'tasks'} columns="{showLeft} {showRight}" />
     {/if}
   </div>
   {#if layout.sheet && noteReady && app.note}
@@ -453,7 +509,7 @@
     </div>
   {/if}
   {#if layout.phone}
-    {#if !layout.places && !layout.sheet && pages.length > 1}
+    {#if !layout.places && !layout.sheet && !full && pages.length > 1}
       <Capsule {pages} />
     {/if}
   {:else}
@@ -510,12 +566,70 @@
     background: var(--bg-side);
     box-shadow: var(--shadow);
   }
-  /* Beside the sidebar the lists make do with a little less. */
-  @media (max-width: 1519px) {
-    .docked {
-      --left-width: 240px;
-      --right-width: 280px;
-    }
+  /* A drawing with the whole screen: only its own header and tools stay. */
+  .full > :global(:is(.toolbar, .pathbar)),
+  .full > .sidebar {
+    display: none;
+  }
+  /* Where the toolbar lies over the columns, a header at their top leaves
+     its buttons free: --lead on the left, --trail on the right. */
+  .over {
+    --lead: calc(var(--sidebar-width) + 52px);
+    --trail: 64px;
+  }
+  .over.docked {
+    --lead: 96px;
+  }
+  .over .has-left {
+    --header-lead: max(var(--space-6), calc(var(--lead) - var(--left-width)));
+  }
+  .over .columns:not(.has-left) {
+    --header-lead: var(--lead);
+  }
+  .shell.full {
+    --lead: var(--space-6);
+    --trail: var(--space-3);
+  }
+  /* Beside the names of the lists, and at the edge while they are away. */
+  .fold {
+    position: absolute;
+    z-index: 5;
+    top: 11px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--pill);
+    background: none;
+    color: var(--text-faint);
+    cursor: pointer;
+  }
+  .over .fold {
+    top: calc(var(--toolbar-height) + 11px);
+  }
+  .fold:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+  .fold.left {
+    left: calc(var(--left-width) - 38px);
+  }
+  .fold.right {
+    right: calc(var(--right-width) - 40px);
+  }
+  .fold.shut {
+    background: color-mix(in srgb, var(--bg-raised) 82%, transparent);
+  }
+  .fold.shut:hover {
+    background: var(--bg-hover);
+  }
+  .fold.left.shut {
+    left: 18px;
+  }
+  .fold.right.shut {
+    right: 18px;
   }
   @media (max-width: 760px) {
     .sidebar.floating {

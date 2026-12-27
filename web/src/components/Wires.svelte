@@ -31,6 +31,7 @@
     anchors,
     title,
     keep = false,
+    columns = '',
   }: {
     /** The element holding the three columns. */
     root: HTMLElement
@@ -40,6 +41,8 @@
     title?: () => { left: number; right: number; y: number; scrolled: number } | null
     /** Rows stay in view when their place is scrolled away (otherwise they go with it). */
     keep?: boolean
+    /** Changes when a column comes or goes: then the others are watched anew. */
+    columns?: string
   } = $props()
 
   let size = $state.raw({ w: 0, h: 0 })
@@ -179,6 +182,7 @@
     const el = root
     void anchors
     void title
+    void columns
     const cols = [...el.querySelectorAll<HTMLElement>(':scope > .col')]
     const changes = new MutationObserver(schedule)
     const sizes = new ResizeObserver(schedule)
